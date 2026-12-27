@@ -809,12 +809,15 @@ impl BrowserFrame {
                 let to = if peek {
                     f32::from(state.sidebar_width)
                 } else {
-                    crate::state::COLLAPSED_SIDEBAR_EDGE
+                    0.0
                 };
                 Some((from, to))
             }
         };
         if let Some((from, to)) = transition {
+            self.emit(crate::host_event::HostEvent::Haptic {
+                pattern: crate::host_event::HapticPattern::Alignment,
+            });
             self.animate_sidebar_width(from, to);
         }
     }

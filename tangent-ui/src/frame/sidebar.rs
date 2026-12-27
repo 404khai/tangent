@@ -136,9 +136,7 @@ impl BrowserFrame {
                 (from, f32::from(state.sidebar_width))
             } else {
                 state.sidebar_collapsed = true;
-                // Collapsed reserves the 8px frame edge (symmetric island
-                // insets) — the collapsed value of effective_sidebar_width.
-                (from, crate::state::COLLAPSED_SIDEBAR_EDGE)
+                (from, 0.0)
             }
         };
         self.animate_sidebar_width(from, to);

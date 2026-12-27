@@ -125,9 +125,9 @@ fn page_edge_matches_the_frame_across_skips_reversals_and_settlement() {
 
     frame.toggle_sidebar_animated();
     frame.sidebar_clock.test_progress = Some(0.5);
-    check(&mut frame, 37);
+    check(&mut frame, 30);
     frame.sidebar_clock.test_progress = Some(1.0);
-    check(&mut frame, 8);
+    check(&mut frame, 0);
 
     // A new producer that forgets to request layout is covered too.
     state.borrow_mut().sidebar_collapsed = false;

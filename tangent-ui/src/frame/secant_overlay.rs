@@ -181,6 +181,34 @@ pub(crate) fn backdrop_under_color(theme: &Theme) -> [f32; 3] {
     [r * a + host * (1.0 - a), g * a + host * (1.0 - a), b * a + host * (1.0 - a)]
 }
 
+/// The sidebar's surface for a peek: the open sidebar's frame material
+/// composited opaque over the host backdrop band, so it reads the same over
+/// the page as it does beside it.
+fn peek_sidebar_frame(theme: &Theme) -> crate::theme::FramePaint {
+    let paint = theme.frame_paint();
+    let t = theme.backdrop_lightness.clamp(0.0, 1.0);
+    let host = 0.06 + (0.85 - 0.06) * t;
+    let stops = paint
+        .stops
+        .iter()
+        .map(|(at, color)| {
+            let (r, g, b) = crate::theme::hsl_to_rgb(color.h, color.s, color.l);
+            let a = color.a.clamp(0.0, 1.0);
+            let (h, s, l) = crate::theme::rgb_to_hsl(
+                r * a + host * (1.0 - a),
+                g * a + host * (1.0 - a),
+                b * a + host * (1.0 - a),
+            );
+            (*at, crate::ui_types::hsla(h, s, l, 1.0))
+        })
+        .collect();
+    crate::theme::FramePaint {
+        angle_deg: paint.angle_deg,
+        stops,
+        grain: paint.grain,
+    }
+}
+
 /// The kit theme for the frame's resolved theme: its representative frame
 /// color projected onto the kit's seed manifold, in the same appearance.
 /// Clamps lightness into the appearance's safe band so Secant's polarity
@@ -379,7 +407,7 @@ impl OverlayPaint {
             assistive_navigation: super::ASSISTIVE_NAVIGATION.get(),
             hairline: theme.border,
             effective_width: Some(state.sidebar_visual_width().into()),
-            overlay_frame: state.sidebar_peeking().then(|| theme.frame_card_paint()),
+            overlay_frame: state.sidebar_peeking().then(|| peek_sidebar_frame(theme)),
             saved_collapsed: state.saved_section_collapsed,
             sealed: state.seal.refuses_durable(),
             page_takes: page_drop.as_ref().map(|model| model.takes.clone()).unwrap_or_default(),
@@ -3112,6 +3140,15 @@ mod tests {
         let collapsed = OverlayPaint::capture(&s, &theme, &facts);
         assert_eq!(collapsed.sidebar, None, "a collapsed sidebar is not drawn");
         assert!(collapsed.top_bar.is_some_and(|bar| bar.sidebar_collapsed), "the bar offers to show it");
+        let closed_page = s.page_rect();
+        assert_eq!((closed_page.0, closed_page.2), (0, 1280), "closed fills the window's width");
+        s.sidebar_peek = true;
+        let peeked = OverlayPaint::capture(&s, &theme, &facts);
+        assert_eq!(peeked.sidebar, Some(SidebarModel::capture(&s)), "a peeked sidebar paints the open sidebar's surface");
+        assert_eq!(peeked.sidebar_extras.overlay_frame, Some(peek_sidebar_frame(&theme)), "the peek carries the sidebar material");
+        assert_eq!(s.page_rect(), closed_page, "peek never resizes the closed page");
+        s.sidebar_peek = false;
+        s.sidebar_collapsed = false;
         s.fullscreen = true;
         let fullscreen = OverlayPaint::capture(&s, &theme, &facts);
         assert_eq!((fullscreen.scrim, fullscreen.sidebar, fullscreen.top_bar), (None, None, None), "fullscreen paints no chrome");
