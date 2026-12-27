@@ -47,6 +47,7 @@ checkout at the locations the build expects:
 | `chrome/app/theme/default_100_percent/tangent-dev` | `theme/default_100_percent/tangent-dev` |
 | `chrome/app/theme/default_200_percent/tangent-dev` | `theme/default_200_percent/tangent-dev` |
 | `components/vector_icons/tangent` | `vector_icons/tangent` |
+| `components/vector_icons/tangent-dev` | `vector_icons/tangent-dev` |
 
 Chromium's own `chromium/` branding stays untouched.
 
@@ -99,6 +100,9 @@ matching file in `theme/tangent/` except the macOS icon:
 | `mac/app.icns` | `chrome/BUILD.gn` — the Dock/Finder icon of a dev build |
 | `mac/Assets.car` | `chrome/BUILD.gn` — compiled asset catalog of a dev build |
 | everything else | symlinks to the matching `tangent/` asset |
+
+`vector_icons/tangent-dev/` likewise symlinks `product.icon` and
+`product_refresh.icon` to those in `vector_icons/tangent/`.
 
 ### `theme/default_{100,200}_percent/tangent/`
 

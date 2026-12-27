@@ -38,6 +38,7 @@ BRANDING = {
     "branding/theme/default_100_percent/tangent-dev/product_logo_32.png": "p",
     "branding/theme/default_200_percent/tangent-dev/product_logo_32.png": "p",
     "branding/vector_icons/tangent/product.icon": "i",
+    "branding/vector_icons/tangent-dev/product.icon": "i",
 }
 
 

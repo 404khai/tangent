@@ -80,6 +80,9 @@ def dev_shared_files() -> list[Path]:
            THEME / DEV_COMPONENT / "product_logo_animation.svg",
            THEME / DEV_COMPONENT / "product_logo_22_mono.png"]
     out += [THEME / DEV_COMPONENT / f"product_logo_{s}.png" for s in ROOT_LOGOS]
+    for icon in ("product.icon", "product_refresh.icon"):
+        out.append(REPO_ROOT / "tangent-chromium" / "branding" / "vector_icons"
+                   / DEV_COMPONENT / icon)
     for scale in ("default_100_percent", "default_200_percent"):
         for base, _ in SCALED_SQUARE:
             out.append(THEME / scale / DEV_COMPONENT / f"{base}.png")

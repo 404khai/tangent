@@ -106,6 +106,8 @@ TREE_LINKS = {
         "tangent-chromium/branding/theme/default_200_percent/tangent-dev",
     "components/vector_icons/tangent":
         "tangent-chromium/branding/vector_icons/tangent",
+    "components/vector_icons/tangent-dev":
+        "tangent-chromium/branding/vector_icons/tangent-dev",
 }
 
 # A dangling branding link fails deep inside grit with an unhelpful message,
@@ -118,6 +120,7 @@ BRANDING_PROBES = (
     "chrome/app/theme/default_100_percent/tangent-dev/product_logo_32.png",
     "chrome/app/theme/default_200_percent/tangent-dev/product_logo_32.png",
     "components/vector_icons/tangent/product.icon",
+    "components/vector_icons/tangent-dev/product.icon",
 )
 
 # Every link source lives under this directory, so walking it once covers
