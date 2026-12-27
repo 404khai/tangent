@@ -41,17 +41,22 @@ mount
   names Button "New Space"
   focus Window
 step 0: command NextTab
+  event {"type":"tab_switcher","open":true}
   event {"type":"keyboard_claim_changed","claimed":true}
   claims 1
-  zone covers Button "Alpha": zone [0.0, 446.0, 194.0, 418.0], control [-50.83333, 325.09723, 291.66663, 186.80554]
+  zone covers Button "Notes": zone [0.0, 446.0, 194.0, 418.0], control [96.0, 323.0, 283.0, 176.0]
+  zone covers Button "Alpha": zone [0.0, 446.0, 194.0, 418.0], control [174.0, 309.0, 324.0, 201.0]
 step 1: key ctrl-shift-tab
   took key true
-  zone covers Button "Notes": zone [0.0, 446.0, 194.0, 418.0], control [-50.83333, 325.09723, 291.66663, 186.80554]
+  zone covers Button "Mail": zone [0.0, 446.0, 194.0, 418.0], control [96.0, 323.0, 283.0, 176.0]
+  zone covers Button "Notes": zone [0.0, 446.0, 194.0, 418.0], control [174.0, 309.0, 324.0, 201.0]
 step 2: key ctrl-tab
   took key true
-  zone covers Button "Alpha": zone [0.0, 446.0, 194.0, 418.0], control [-50.83333, 325.09723, 291.66663, 186.80554]
+  zone covers Button "Notes": zone [0.0, 446.0, 194.0, 418.0], control [96.0, 323.0, 283.0, 176.0]
+  zone covers Button "Alpha": zone [0.0, 446.0, 194.0, 418.0], control [174.0, 309.0, 324.0, 201.0]
 step 3: key escape
   took key true
+  event {"type":"tab_switcher","open":false}
   event {"type":"keyboard_claim_changed","claimed":false}
   claims 0
 step 4: command SelectTab(Nth(1))

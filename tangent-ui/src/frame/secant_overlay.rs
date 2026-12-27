@@ -2797,6 +2797,7 @@ mod tests {
                     title: format!("Tab {}", index + 1),
                     url: format!("https://site-{}.example/page", index + 1),
                     favicon_png: None,
+                    preview_png: None,
                     accent: None,
                     active: index == 0,
                 })

@@ -688,6 +688,9 @@ pub struct TabSwitcherCard {
     pub title: String,
     pub url: String,
     pub favicon_png: Option<Png>,
+    /// The live page thumbnail the host captured while the switcher was open,
+    /// when one has arrived.
+    pub preview_png: Option<Png>,
     /// The page's own tint, when the host reported one.
     pub accent: Option<Hsla>,
     /// True for the tab the window shows now.
@@ -2124,6 +2127,9 @@ pub struct WindowState {
     /// overlay needs live page pixels to blur. `None` whenever capture is
     /// idle.
     pub content_frame: Option<ContentFrame>,
+    /// Page-preview thumbnails the host captured for the Ctrl+Tab switcher,
+    /// keyed by the live tab's identity.
+    pub tab_previews: std::collections::HashMap<TabKey, Png>,
     pub user_data: *mut c_void,
     pub event_callback: Option<EventCallback>,
     pub page_layout_callback: Option<PageLayoutCallback>,
@@ -2317,6 +2323,7 @@ impl WindowState {
             width,
             height,
             content_frame: None,
+            tab_previews: std::collections::HashMap::new(),
             user_data,
             event_callback,
             page_layout_callback,
@@ -3106,6 +3113,7 @@ impl WindowState {
                         title: if tab.title.is_empty() { tab.url.clone() } else { tab.title.clone() },
                         url: tab.url.clone(),
                         favicon_png: tab.favicon_png.clone(),
+                        preview_png: self.tab_previews.get(&key).cloned(),
                         accent: tab.url_bar_color,
                         active: self.active_tab_id.as_ref() == Some(&key),
                     })
@@ -3119,6 +3127,7 @@ impl WindowState {
                         title: if row.title.is_empty() { row.url.clone() } else { row.title.clone() },
                         url: row.url.clone(),
                         favicon_png: self.saved_favicon(row),
+                        preview_png: row.tab_key.as_ref().and_then(|key| self.tab_previews.get(key)).cloned(),
                         accent: None,
                         active: self.saved_is_active(row),
                     })

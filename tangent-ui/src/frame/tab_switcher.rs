@@ -109,6 +109,7 @@ impl TabSwitcher {
         self.open = true;
         self.pointer = None;
         self.presence.set(true);
+        self.bridge.emit(HostEvent::TabSwitcher { open: true });
     }
 
     /// The pointer moved across the carousel at window point `x`. The first
@@ -180,6 +181,7 @@ impl TabSwitcher {
         self.open = false;
         self.pointer = None;
         self.presence.set(false);
+        self.bridge.emit(HostEvent::TabSwitcher { open: false });
     }
 
     /// One host tick: an open switcher whose Control key is no longer down

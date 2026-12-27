@@ -1,13 +1,19 @@
-//! The Ctrl+Tab tab switcher's look: a centred overlay carousel with one card
-//! per open tab of the space (a page preview, its favicon and title), the
-//! selected card centred and front-most and its neighbours fanned out
-//! smaller and dimmer to both sides. A pill under the carousel carries the
-//! selected tab's favicon and title, the ring's position dots and an
-//! `N / M` counter.
+//! The Ctrl+Tab tab switcher's look: a wide, soft-edged dark glass panel over
+//! the dimmed window. Inside it, a coverflow fan of cards — one per open tab
+//! of the space — shows the live page preview with the tab's favicon badge in
+//! the top-left corner. The selected card sits centred and front-most; its
+//! neighbours step down in size and opacity and tuck behind each other to
+//! both sides. The fan never wraps: at either end of the ring the earlier
+//! cards stack to the left (or the later ones to the right) and the other
+//! side stays empty.
 //!
-//! Paint and hit-testing keys only: the frame's [`super::tab_switcher`]
-//! state machine decides what is open and selected, and the overlay routes a
-//! press on a card by its key (`card_key`).
+//! Inside the panel at its bottom centre sits the pill: the selected tab's
+//! favicon, its title truncated with an ellipsis, the ring's position dots
+//! (the active dot wider and amber) and an `N / M` counter.
+//!
+//! Paint and hit-testing keys only: the frame's [`super::tab_switcher`] state
+//! machine decides what is open and selected, and the overlay routes a press
+//! on a card by its key (`card_key`).
 
 use secant::prelude::*;
 use secant_kit::chrome::{Glyph, glyph};
@@ -16,12 +22,14 @@ use super::secant_favicons;
 use super::secant_host::paint;
 use crate::state::Png;
 use crate::theme::Theme;
-use crate::ui_types::{Hsla, hsla};
+use crate::ui_types::{Hsla, black, hsla};
 
 /// Full-window stage key: the overlay publishes it as an input claim while
 /// the switcher is open.
 pub(crate) const STAGE: &str = "tab-switcher";
-/// The pill under the carousel.
+/// The rounded glass panel that frames the cards and the pill.
+pub(crate) const PANEL: &str = "tab-switcher-panel";
+/// The pill inside the panel under the carousel.
 pub(crate) const PILL: &str = "tab-switcher-pill";
 
 /// One card's key; the overlay maps a press inside it back to its ring index.
@@ -29,16 +37,37 @@ pub(crate) fn card_key(index: usize) -> String {
     format!("tab-switcher-card-{index}")
 }
 
-/// How many neighbours on either side of the selected card are drawn.
+/// How many cards on either side of the selected one are drawn. The layout
+/// never wraps: cards further around the ring are not part of the fan.
 const FAN: i32 = 3;
+
+/// Card scale, opacity and centre distance (in selected-card widths) by
+/// distance from the selected card: the selected card, then each
+/// progressively smaller, dimmer card tucked behind it.
+const SCALE: [f32; 4] = [1.0, 0.90, 0.79, 0.69];
+const OPACITY: [f32; 4] = [1.0, 0.94, 0.88, 0.80];
+const SPACING: [f32; 4] = [0.0, 0.54, 0.89, 1.13];
+
+/// The panel's dark glass, whatever the page behind it: the reference's
+/// neutral-dark rounded panel over a dimmed window.
+const PANEL_TOP: Hsla = hsla(0.0, 0.0, 0.275, 0.96);
+const PANEL_BOTTOM: Hsla = hsla(0.0, 0.0, 0.255, 0.96);
+/// The dark bezel that frames each card's page preview.
+const BEZEL: Hsla = hsla(0.60, 0.06, 0.185, 1.0);
+/// How far the page preview sits inside its card's bezel.
+const BEZEL_INSET: f32 = 7.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CardModel {
     pub title: String,
-    /// The page's site, shown in the preview's address bar.
+    /// The page's site, shown in the fallback preview's address strip.
     pub host: String,
     pub favicon_png: Option<Png>,
-    /// The preview's page tint, top and bottom.
+    /// The live page preview the host captured for this tab, when one has
+    /// arrived.
+    pub preview_png: Option<Png>,
+    /// The fallback preview's page tint, top and bottom, for a card whose
+    /// thumbnail has not landed yet.
     pub tint_top: Hsla,
     pub tint_bottom: Hsla,
     /// The tab the window shows now.
@@ -67,7 +96,7 @@ pub(crate) struct TabSwitcherModel {
 impl TabSwitcherModel {
     pub(crate) fn capture(projection: &super::tab_switcher::TabSwitcherProjection, theme: &Theme) -> Self {
         let dark = theme.appearance.is_dark();
-        let light = if dark { 0.36 } else { 0.78 };
+        let light = if dark { 0.38 } else { 0.78 };
         let cards = projection
             .cards
             .iter()
@@ -75,14 +104,15 @@ impl TabSwitcherModel {
                 let host = display_host(&card.url);
                 let (hue, sat) = match card.accent {
                     Some(color) => (color.h, (color.s * 0.55).clamp(0.08, 0.42)),
-                    None => (hue_of(&host), 0.20),
+                    None => (hue_of(&host), 0.22),
                 };
                 CardModel {
                     title: card.title.clone(),
                     host,
                     favicon_png: card.favicon_png.clone(),
+                    preview_png: card.preview_png.clone(),
                     tint_top: hsla(hue, sat, light, 1.0),
-                    tint_bottom: hsla(hue, sat, light - 0.10, 1.0),
+                    tint_bottom: hsla(hue, sat, light - 0.11, 1.0),
                     active: card.active,
                 }
             })
@@ -97,10 +127,10 @@ impl TabSwitcherModel {
             scrim: theme.overlay,
             card_bg: theme.palette_bg,
             card_border: theme.border,
-            pill_bg: theme.palette_bg.alpha(if dark { 0.84 } else { 0.90 }),
-            pill_border: theme.border_strong,
-            text_primary: theme.text_primary,
-            text_secondary: theme.text_secondary,
+            pill_bg: hsla(0.0, 0.0, 1.0, 0.078),
+            pill_border: hsla(0.0, 0.0, 1.0, 0.0),
+            text_primary: hsla(0.0, 0.0, 0.98, 1.0),
+            text_secondary: hsla(0.0, 0.0, 1.0, 0.62),
             accent: theme.accent,
         }
     }
@@ -130,9 +160,20 @@ fn hue_of(name: &str) -> f32 {
     (hash % 360) as f32 / 360.0
 }
 
-/// Where one card lands in the carousel: window points, a scale about its
-/// centre and an opacity, with `depth` 0 for the selected card and growing
-/// for its neighbours.
+/// The panel's rectangle in the window: a wide soft-edged box across most of
+/// the window, centred vertically.
+fn panel_box(width: f32, height: f32) -> (f32, f32, f32, f32) {
+    let margin = (width * 0.04).clamp(16.0, 84.0);
+    let panel_w = (width - margin * 2.0).max(320.0);
+    let panel_h = (panel_w * 0.30).clamp(260.0, (height - 24.0).max(260.0)).min(height - 24.0);
+    let x = (width - panel_w) / 2.0;
+    let y = (height - panel_h) / 2.0;
+    (x, y, panel_w, panel_h)
+}
+
+/// Where one card lands in the carousel, in panel-local points, with a scale
+/// and opacity about its centre. `depth` grows with distance from the
+/// selected card (0 there) and sorts the paint order, farthest first.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct CardPlacement {
     pub index: usize,
@@ -146,52 +187,41 @@ pub(crate) struct CardPlacement {
     pub selected: bool,
 }
 
-/// Lay the ring out around `selected` for a window `width` by `height` at
-/// presence visibility `visibility`. The ring wraps: stepping past the last
-/// card shows the first one arriving from the right, never the whole row
-/// flying across.
+/// Lay the ring out inside a panel `width` by `height` at presence
+/// visibility `visibility`. The selected card is always centred; the cards
+/// before it stack to the left and the cards after it to the right, never
+/// wrapping around.
 pub(crate) fn placements(cards: usize, selected: usize, width: f32, height: f32, visibility: f32) -> Vec<CardPlacement> {
     if cards == 0 {
         return Vec::new();
     }
     let visibility = visibility.clamp(0.0, 1.0);
-    let card_w = (width * 0.30).clamp(280.0, 420.0);
-    let card_h = (card_w * 0.64).round();
-    let spacing = card_w * 0.72;
+    let card_w = (width * 0.318).clamp(260.0, 430.0);
+    let card_h = (card_w * 0.622).round();
     let center_x = width / 2.0;
-    let center_y = height * 0.43;
+    let center_y = height * 0.387;
     let rise = (1.0 - visibility) * super::anim::PANEL_RISE * 2.0;
-    let count = cards as i32;
     let mut list = Vec::new();
     for index in 0..cards {
-        let mut offset = index as i32 - selected as i32;
-        if offset > count / 2 {
-            offset -= count;
-        } else if offset < -(count / 2) {
-            offset += count;
-        }
-        if offset.abs() > FAN {
+        let offset = index as i32 - selected as i32;
+        let away = offset.abs() as usize;
+        if away > FAN as usize {
             continue;
         }
-        let away = offset.abs() as f32;
-        let depth = away / FAN as f32;
-        let scale = if offset == 0 {
-            1.0
-        } else {
-            1.0 / (1.0 + 0.22 * away)
-        } * (0.94 + 0.06 * visibility);
-        let opacity = (1.0 / (1.0 + 0.62 * away)) * visibility;
-        let x = center_x + offset as f32 * spacing - card_w / 2.0;
-        let y = center_y - card_h / 2.0 + away * 16.0 + rise;
+        let w = card_w * SCALE[away];
+        let h = card_h * SCALE[away];
+        let side = if offset < 0 { -1.0 } else { 1.0 };
+        let x = center_x + side * SPACING[away] * card_w - w / 2.0;
+        let y = center_y - h / 2.0 + away as f32 * 1.5 + rise;
         list.push(CardPlacement {
             index,
             x,
             y,
-            width: card_w,
-            height: card_h,
-            scale,
-            opacity,
-            depth,
+            width: w,
+            height: h,
+            scale: 0.95 + 0.05 * visibility,
+            opacity: OPACITY[away] * visibility,
+            depth: (away as f32) / FAN as f32,
             selected: offset == 0,
         });
     }
@@ -199,7 +229,8 @@ pub(crate) fn placements(cards: usize, selected: usize, width: f32, height: f32,
     list
 }
 
-/// The switcher's stage: scrim, the carousel's cards and the pill.
+/// The switcher's stage: scrim, the dark glass panel with the carousel inside
+/// it, and the pill at the panel's bottom centre.
 pub(crate) fn element(_cx: &mut Cx, model: &TabSwitcherModel, width: f32, height: f32) -> El {
     let vis = model.visibility.clamp(0.0, 1.0);
     let mut root = stack()
@@ -210,148 +241,220 @@ pub(crate) fn element(_cx: &mut Cx, model: &TabSwitcherModel, width: f32, height
         .label("Tab switcher");
     let scrim = model.scrim.alpha(model.scrim.a * vis);
     root = root.child(el().key("tab-switcher-scrim").inset(0.0).fill(paint(scrim)));
+    let (px, py, pw, ph) = panel_box(width, height);
+    let mut panel = stack()
+        .key(PANEL)
+        .left(px)
+        .top(py)
+        .size(pw, ph)
+        .radius(20.0)
+        .squircle()
+        .clip()
+        .fill(Gradient::vertical().stop(0.0, paint(PANEL_TOP)).stop(1.0, paint(PANEL_BOTTOM)))
+        .shadow(Shadow::drop(12.0, 40.0).paint(Paint::black(0.40)))
+        .opacity(vis)
+        .translate(0.0, (1.0 - vis) * super::anim::PANEL_RISE);
     if model.cards.is_empty() {
-        return root;
+        return root.child(panel);
     }
-    let places = placements(model.cards.len(), model.selected, width, height, vis);
+    let places = placements(model.cards.len(), model.selected, pw, ph, vis);
     let mut cards = stack().fill_width().fill_height();
     for place in &places {
         if let Some(card) = model.cards.get(place.index) {
             cards = cards.child(card_element(card, place, model, &card_key(place.index)));
         }
     }
-    root = root.child(cards);
-    root = root.child(pill(model, vis, height));
-    root
+    panel = panel.child(cards);
+    panel = panel.child(pill(model, ph));
+    root.child(panel)
 }
 
-fn card_element(card: &CardModel, place: &CardPlacement, model: &TabSwitcherModel, key: &str) -> El {
-    let w = place.width;
-    let h = place.height;
-    let preview_h = (h * 0.66).round();
-    let markup = row()
-        .gap(4.0)
-        .align(Align::Center)
-        .children((0..3).map(|_| el().size(5.0, 5.0).radius(2.5).fill(Paint::white(0.5))));
-    let address = row()
-        .grow()
-        .height(14.0)
-        .radius(7.0)
-        .fill(Paint::black(0.20))
-        .padding_xy(6.0, 0.0)
-        .align(Align::Center)
-        .child(text(card.host.clone()).font_size(8.5).weight(500.0).ink(Paint::white(0.78)).truncate().decorative());
-    let bar = row()
-        .fill_width()
-        .height(26.0)
-        .padding_sides([10.0, 0.0, 10.0, 0.0])
-        .gap(6.0)
-        .align(Align::Center)
-        .child(markup)
-        .child(address);
-    let face = match card.favicon_png.as_ref().and_then(secant_favicons::bitmap) {
-        Some(bitmap) => image(&bitmap).size(34.0, 34.0).radius(9.0).squircle().decorative(),
-        None => icon(&glyph(Glyph::Globe)).size(32.0, 32.0).ink(Paint::white(0.82)).decorative(),
+fn favicon_or_globe(png: Option<&Png>, size: f32) -> El {
+    match png.and_then(secant_favicons::bitmap) {
+        Some(bitmap) => image(&bitmap).size(size, size).radius(size * 0.24).squircle().decorative(),
+        None => icon(&glyph(Glyph::Globe)).size(size - 1.0, size - 1.0).ink(Paint::white(0.82)).decorative(),
+    }
+}
+
+fn card_element(card: &CardModel, place: &CardPlacement, _model: &TabSwitcherModel, key: &str) -> El {
+    let (w, h) = (place.width, place.height);
+    let iw = (w - BEZEL_INSET * 2.0).max(1.0);
+    let ih = (h - BEZEL_INSET * 2.0).max(1.0);
+    let preview = match card.preview_png.as_ref().and_then(secant_favicons::bitmap) {
+        Some(bitmap) => image(&bitmap)
+            .key(format!("{key}-preview"))
+            .left(0.0)
+            .top(0.0)
+            .size(iw, ih)
+            .fit(Fit::Cover)
+            .decorative(),
+        None => {
+            // No thumbnail yet: a page-shaped card in the page's own tint,
+            // never a blank gray box.
+            let bar = row()
+                .fill_width()
+                .height((ih * 0.13).clamp(14.0, 22.0))
+                .padding_sides([8.0, 0.0, 8.0, 0.0])
+                .gap(4.0)
+                .align(Align::Center)
+                .children((0..3).map(|_| el().size(4.0, 4.0).radius(2.0).fill(Paint::white(0.5)).decorative()))
+                .child(
+                    row()
+                        .grow()
+                        .height((ih * 0.075).clamp(9.0, 13.0))
+                        .radius(6.0)
+                        .fill(Paint::black(0.18))
+                        .padding_sides([6.0, 0.0, 6.0, 0.0])
+                        .align(Align::Center)
+                        .child(
+                            text(card.host.clone())
+                                .font_size((ih * 0.05).clamp(7.0, 9.0))
+                                .weight(500.0)
+                                .ink(Paint::white(0.80))
+                                .truncate()
+                                .decorative(),
+                        )
+                        .decorative(),
+                )
+                .decorative();
+            let well = row()
+                .size((ih * 0.30).clamp(28.0, 56.0), (ih * 0.30).clamp(28.0, 56.0))
+                .radius((ih * 0.085).clamp(8.0, 16.0))
+                .squircle()
+                .align(Align::Center)
+                .justify(Justify::Center)
+                .fill(Paint::white(0.14))
+                .hairline(Paint::white(0.22))
+                .child(favicon_or_globe(card.favicon_png.as_ref(), (ih * 0.17).clamp(18.0, 34.0)))
+                .decorative();
+            column()
+                .key(format!("{key}-mock"))
+                .left(0.0)
+                .top(0.0)
+                .size(iw, ih)
+                .fill(Gradient::vertical().stop(0.0, paint(card.tint_top)).stop(1.0, paint(card.tint_bottom)))
+                .child(bar)
+                .child(
+                    row()
+                        .fill_width()
+                        .grow()
+                        .align(Align::Center)
+                        .justify(Justify::Center)
+                        .gap(8.0)
+                        .child(well)
+                        .child(
+                            text(card.title.clone())
+                                .font_size((ih * 0.085).clamp(11.0, 18.0))
+                                .weight(650.0)
+                                .ink(Paint::white(0.94))
+                                .max_width(iw * 0.46)
+                                .truncate()
+                                .decorative(),
+                        ),
+                )
+                .decorative()
+        }
     };
-    let well = row()
-        .size(58.0, 58.0)
-        .radius(16.0)
+    let badge = row()
+        .left(10.0)
+        .top(10.0)
+        .size(24.0, 24.0)
+        .radius(7.0)
         .squircle()
         .align(Align::Center)
         .justify(Justify::Center)
-        .fill(Paint::white(0.14))
-        .hairline(Paint::white(0.22))
-        .child(face);
-    let preview = column()
-        .fill_width()
-        .height(preview_h)
-        .fill(Gradient::vertical().stop(0.0, paint(card.tint_top)).stop(1.0, paint(card.tint_bottom)))
-        .child(bar)
-        .child(row().fill_width().grow().align(Align::Center).justify(Justify::Center).child(well));
-    let caption_face = match card.favicon_png.as_ref().and_then(secant_favicons::bitmap) {
-        Some(bitmap) => image(&bitmap).size(16.0, 16.0).radius(4.0).decorative(),
-        None => icon(&glyph(Glyph::Globe)).size(15.0, 15.0).ink(paint(model.text_secondary)).decorative(),
-    };
-    let caption = row()
-        .fill_width()
-        .grow()
-        .padding_sides([12.0, 6.0, 12.0, 6.0])
-        .gap(8.0)
-        .align(Align::Center)
-        .child(caption_face)
-        .child(text(card.title.clone()).font_size(13.0).weight(550.0).ink(paint(model.text_primary)).truncate().grow());
-    let rim = if place.selected {
-        (2.0, paint(model.accent))
+        .fill(Paint::black(0.46))
+        .hairline(Paint::white(0.20))
+        .child(favicon_or_globe(card.favicon_png.as_ref(), 16.0))
+        .decorative();
+    let screen = stack()
+        .key(format!("{key}-screen"))
+        .left(BEZEL_INSET)
+        .top(BEZEL_INSET)
+        .size(iw, ih)
+        .radius(8.0)
+        .squircle()
+        .clip()
+        .child(preview)
+        .child(badge);
+    let shadow = if place.selected {
+        Shadow::drop(10.0, 30.0).paint(Paint::black(0.52))
     } else {
-        (1.0, paint(model.card_border))
+        Shadow::drop(4.0, 14.0).paint(Paint::black(0.34))
     };
-    column()
+    stack()
         .key(key)
         .left(place.x)
         .top(place.y)
         .size(w, h)
-        .radius(16.0)
+        .radius(14.0)
         .squircle()
         .clip()
-        .fill(paint(model.card_bg))
-        .border(rim.0, rim.1)
-        .shadow(Shadow::drop(4.0, 18.0).paint(Paint::black(if model.dark { 0.42 } else { 0.22 })))
+        .fill(paint(BEZEL))
+        .shadow(shadow)
         .scale(place.scale)
         .opacity(place.opacity)
         .animate(secant::motion::SMOOTH)
-        .child(preview)
-        .child(caption)
+        .child(screen)
         .role(Role::Button)
         .label(card.title.clone())
 }
 
-fn pill(model: &TabSwitcherModel, vis: f32, height: f32) -> El {
+fn pill(model: &TabSwitcherModel, panel_h: f32) -> El {
     let Some(card) = model.cards.get(model.selected) else {
         return row().decorative();
     };
-    let face = match card.favicon_png.as_ref().and_then(secant_favicons::bitmap) {
-        Some(bitmap) => image(&bitmap).size(16.0, 16.0).radius(4.0).decorative(),
-        None => icon(&glyph(Glyph::Globe)).size(15.0, 15.0).ink(paint(model.text_secondary)).decorative(),
-    };
     let count = model.cards.len();
-    let window = if count <= 9 {
+    let window = if count <= 5 {
         0..count
     } else {
-        let start = model.selected.saturating_sub(4).min(count - 9);
-        start..start + 9
+        let start = model.selected.saturating_sub(2).min(count - 5);
+        start..start + 5
     };
     let dots = row().gap(4.0).align(Align::Center).children(window.map(|index| {
         let on = index == model.selected;
         el()
-            .width(if on { 16.0 } else { 6.0 })
-            .height(6.0)
+            .width(if on { 16.0 } else { 5.0 })
+            .height(if on { 6.0 } else { 5.0 })
             .radius(3.0)
             .fill(paint(if on { model.accent } else { model.text_secondary.alpha(0.38) }))
+            .decorative()
     }));
-    let content = row()
-        .key(PILL)
-        .height(44.0)
-        .padding_xy(16.0, 0.0)
-        .gap(10.0)
+    let face = row()
+        .size(26.0, 26.0)
+        .radius(8.0)
+        .squircle()
         .align(Align::Center)
-        .radius(22.0)
+        .justify(Justify::Center)
+        .fill(Paint::white(0.92))
+        .child(favicon_or_globe(card.favicon_png.as_ref(), 20.0))
+        .decorative();
+    let capsule = row()
+        .key(PILL)
+        .height(54.0)
+        .padding_sides([12.0, 16.0, 12.0, 18.0])
+        .gap(11.0)
+        .align(Align::Center)
+        .radius(27.0)
         .squircle()
         .fill(paint(model.pill_bg))
-        .border(1.0, paint(model.pill_border))
-        .shadow(Shadow::drop(2.0, 12.0).paint(Paint::black(if model.dark { 0.35 } else { 0.16 })))
+        .shadow(Shadow::drop(2.0, 10.0).paint(Paint::black(0.26)))
         .child(face)
-        .child(text(card.title.clone()).font_size(13.0).weight(550.0).ink(paint(model.text_primary)).max_width(220.0).truncate())
+        .child(text(card.title.clone()).font_size(15.0).weight(650.0).ink(paint(model.text_primary)).max_width(230.0).truncate())
         .child(dots)
-        .child(text(model.counter()).font_size(12.0).weight(500.0).ink(paint(model.text_secondary)));
+        .child(text(model.counter()).font_size(13.5).weight(600.0).ink(paint(model.text_secondary)));
     row()
         .left(0.0)
         .right(0.0)
-        .top(height - 78.0)
+        .top(panel_h - 14.0 - 54.0)
         .justify(Justify::Center)
-        .opacity(vis)
-        .translate(0.0, (1.0 - vis) * super::anim::PANEL_RISE)
-        .child(content)
+        .child(capsule)
 }
+
+/// `black` is used by the panel's shadow through `Paint::black`; keep the
+/// shared helper import honest for tests that compare panel colours.
+#[allow(dead_code)]
+const _: Hsla = black();
 
 #[cfg(test)]
 mod tests {
@@ -365,6 +468,7 @@ mod tests {
                     title: format!("Tab {}", i + 1),
                     url: format!("https://www.site-{}.example/page", i + 1),
                     favicon_png: None,
+                    preview_png: None,
                     accent: None,
                     active: i == 0,
                 })
@@ -377,8 +481,8 @@ mod tests {
 
     #[test]
     fn the_selected_card_sits_centred_and_front_most_and_neighbours_fan_out() {
-        let width = 1400.0;
-        let height = 900.0;
+        let width = 1140.0;
+        let height = 390.0;
         let places = placements(5, 2, width, height, 1.0);
         assert_eq!(places.len(), 5);
         let centre = places.last().expect("selected is drawn last");
@@ -386,42 +490,81 @@ mod tests {
         assert_eq!(centre.scale, 1.0);
         assert_eq!(centre.opacity, 1.0);
         assert!((centre.x + centre.width / 2.0 - width / 2.0).abs() < 1e-3);
+        assert!(centre.width > centre.height && (centre.width / centre.height - 1.61).abs() < 0.02, "landscape preview card");
         let left = places.iter().find(|p| p.index == 1).unwrap();
         let right = places.iter().find(|p| p.index == 3).unwrap();
         assert!(left.x < centre.x && right.x > centre.x);
-        assert!(left.scale < centre.scale && right.scale < centre.scale);
+        assert!(left.width < centre.width && right.width < centre.width);
         assert!(left.opacity < centre.opacity && right.opacity < centre.opacity);
-        assert!(left.scale == right.scale);
-        // Farther cards are smaller and dimmer still, and stand lower.
+        assert_eq!(left.width, right.width);
+        // The neighbour tucks behind the selected card: its centre is less
+        // than one card width away, so a strip of it shows beside the middle.
+        assert!(centre.x - left.x < left.width + centre.width, "cards overlap instead of standing apart");
+        // Farther cards are smaller and dimmer still.
         let far_left = places.iter().find(|p| p.index == 0).unwrap();
         let far_right = places.iter().find(|p| p.index == 4).unwrap();
-        assert!(far_left.scale < left.scale && far_right.scale < right.scale);
+        assert!(far_left.width < left.width && far_right.width < right.width);
         assert!(far_left.opacity < left.opacity && far_right.opacity < right.opacity);
-        assert!(left.y > centre.y && far_left.y > left.y);
+        // Painting order puts the selected card in front, then its nearer
+        // neighbours over the farther ones.
+        let order: Vec<usize> = places.iter().map(|p| p.index).collect();
+        assert_eq!(order.last(), Some(&2));
+        assert!(order.iter().position(|&i| i == 1).unwrap() > order.iter().position(|&i| i == 0).unwrap());
+        assert!(order.iter().position(|&i| i == 3).unwrap() > order.iter().position(|&i| i == 4).unwrap());
     }
 
     #[test]
-    fn the_fan_wraps_with_the_ring_instead_of_flying_across() {
-        let places = placements(5, 0, 1200.0, 800.0, 1.0);
-        // The card before the first is the last, drawn to the LEFT of it.
-        let wrap = places.iter().find(|p| p.index == 4).unwrap();
-        let centre = places.iter().find(|p| p.index == 0).unwrap();
-        assert!(centre.selected);
-        assert!(wrap.x < centre.x, "the last card arrives from the left");
-        assert!(wrap.depth > 0.0);
+    fn the_fan_never_wraps_end_of_ring_stacks_to_the_left() {
+        // 7 / 7: the selected last card stays centred; earlier cards stack
+        // left; the right side is empty.
+        let width = 1140.0;
+        let height = 390.0;
+        let places = placements(7, 6, width, height, 1.0);
+        let centre = places.iter().find(|p| p.selected).unwrap();
+        assert_eq!(centre.index, 6);
+        assert!((centre.x + centre.width / 2.0 - width / 2.0).abs() < 1e-3);
+        assert!(places.iter().all(|p| p.index <= 6));
+        let right: Vec<_> = places.iter().filter(|p| p.x > centre.x).collect();
+        assert!(right.is_empty(), "nothing fans to the right of the last card");
+        let shown: Vec<usize> = places.iter().filter(|p| !p.selected).map(|p| p.index).collect();
+        assert!(!shown.is_empty() && shown.iter().all(|&i| i < 6));
+        assert!(shown.contains(&5), "the card before the last is shown beside it");
+        for place in places.iter().filter(|p| !p.selected) {
+            assert!(place.x + place.width / 2.0 < centre.x, "every earlier card sits left of centre");
+        }
+        // The start mirrors it: the selected first card has nothing to its left.
+        let start = placements(7, 0, width, height, 1.0);
+        let centre = start.iter().find(|p| p.selected).unwrap();
+        assert!(start.iter().filter(|p| !p.selected).all(|p| p.x + p.width / 2.0 > centre.x));
+    }
+
+    #[test]
+    fn only_neighbours_in_the_fan_are_drawn() {
+        let places = placements(12, 6, 1140.0, 390.0, 1.0);
+        assert!(places.len() <= (FAN as usize * 2) + 1);
+        assert!(places.iter().all(|p| (p.index as i32 - 6).abs() <= FAN));
     }
 
     #[test]
     fn opening_starts_smaller_dimmer_and_lifted_then_settles() {
-        let at_rest = placements(3, 0, 1200.0, 800.0, 1.0);
-        let entered = placements(3, 0, 1200.0, 800.0, 0.5);
+        let at_rest = placements(3, 0, 1140.0, 390.0, 1.0);
+        let entered = placements(3, 0, 1140.0, 390.0, 0.5);
         let centre_rest = at_rest.iter().find(|p| p.selected).unwrap();
         let centre_entered = entered.iter().find(|p| p.selected).unwrap();
         assert!(centre_entered.opacity < centre_rest.opacity);
         assert!(centre_entered.scale < centre_rest.scale);
         assert!(centre_entered.y > centre_rest.y, "rises into place");
-        let gone = placements(3, 0, 1200.0, 800.0, 0.0);
+        let gone = placements(3, 0, 1140.0, 390.0, 0.0);
         assert!(gone.iter().all(|p| p.opacity == 0.0));
+    }
+
+    #[test]
+    fn the_panel_is_wide_glass_across_most_of_the_window() {
+        let (x, y, w, h) = panel_box(1400.0, 900.0);
+        assert!(w > 1400.0 * 0.8, "the panel spans most of the window: {w}");
+        assert!(x > 0.0 && x + w < 1400.0);
+        assert!((y + h / 2.0 - 450.0).abs() < 1e-3, "centred vertically");
+        assert!(h > 260.0 && h < 600.0);
     }
 
     #[test]
@@ -432,6 +575,8 @@ mod tests {
         assert_eq!(model.cards[2].title, "Tab 3");
         assert!(model.cards[0].active && !model.cards[1].active);
         assert!(model.opening);
+        assert!(model.text_primary.l > 0.9 && model.pill_bg.a < 0.2, "light pill text on dark glass");
+        assert_eq!(model.accent, Theme::default_dark().accent, "the active dot carries the accent");
     }
 
     #[test]
@@ -452,37 +597,43 @@ mod tests {
 mod png_tests {
     use super::*;
     use crate::frame::secant_about::tests::{over_wallpaper, snapshot};
-    use crate::theme::SpaceTheme;
 
-    /// The carousel and its pill over a desktop, per appearance, to PNG:
-    /// `TANGENT_SECANT_PNG_DIR` names the directory.
+    fn sample_card(index: usize, title: &str, url: &str, preview: Option<Png>) -> crate::state::TabSwitcherCard {
+        crate::state::TabSwitcherCard {
+            title: title.into(),
+            url: url.into(),
+            favicon_png: None,
+            preview_png: preview,
+            accent: None,
+            active: index == 0,
+        }
+    }
+
+    /// The carousel and its pill over a desktop, to PNG: `TANGENT_SECANT_PNG_DIR`
+    /// names the directory.
     #[test]
     #[ignore = "writes PNGs; run on demand"]
     fn tab_switcher_pngs() {
         let mut gpu = secant::gpu::Headless::new().expect("a GPU");
-        for (name, appearance) in [("dark", crate::theme::Appearance::Dark), ("light", crate::theme::Appearance::Light)] {
-            let theme = Theme::resolve(&SpaceTheme { appearance, ..SpaceTheme::default_dark() });
-            let mut projection = super::super::tab_switcher::TabSwitcherProjection {
-                cards: (0..5)
-                    .map(|index| crate::state::TabSwitcherCard {
-                        title: ["Tangent", "Hacker News", "GitHub · tangent", "Mail", "Design notes"][index].into(),
-                        url: ["https://tangent.place/", "https://news.ycombinator.com/", "https://github.com/d4mr/tangent", "https://mail.example.com/", "https://notes.example.com/"][index].into(),
-                        favicon_png: None,
-                        accent: None,
-                        active: index == 0,
-                    })
-                    .collect(),
-                selected: 1,
-                visibility: 1.0,
-                opening: true,
-            };
-            projection.selected = 1;
+        let titles = ["Ardia · Room to browse", "Tangent — Every arc deserves", "Hacker News", "GitHub · tangent", "Mail", "Design notes", "Unity"];
+        let urls = [
+            "https://ardia.example/",
+            "https://tangent.place/",
+            "https://news.ycombinator.com/",
+            "https://github.com/d4mr/tangent",
+            "https://mail.example.com/",
+            "https://notes.example.com/",
+            "https://unity.com/",
+        ];
+        for (name, selected, count) in [("dark", 1, 5), ("end", 6, 7)] {
+            let theme = Theme::default_dark();
+            let cards = (0..count).map(|index| sample_card(index, titles[index], urls[index], None)).collect();
+            let projection = super::super::tab_switcher::TabSwitcherProjection { cards, selected, visibility: 1.0, opening: true };
             let model = TabSwitcherModel::capture(&projection, &theme);
             let body = model.clone();
-            let dark = appearance.is_dark();
             let mut ui = Ui::new(
                 ThemeSpec { seed: Seed::new(0.26, 0.7, 265.0), appearance: Appearance::Dark },
-                move |cx| over_wallpaper(dark, element(cx, &body, 1280.0, 800.0)),
+                move |cx| over_wallpaper(true, element(cx, &body, 1280.0, 800.0)),
             );
             ui.set_reduced_motion(true);
             ui.settle(1280.0, 800.0, 1.0 / 60.0, 60);
