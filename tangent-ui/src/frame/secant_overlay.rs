@@ -302,7 +302,6 @@ impl OverlayPaint {
         let put_away = draft.is_none() && library.is_none() && super::sidebar_put_away(
             state.sidebar_collapsed,
             state.sidebar_transition_width.is_some(),
-            state.sidebar_autohide,
             state.sidebar_peek,
         );
         let sidebar = (!state.fullscreen && !put_away).then(|| SidebarModel::capture(state));
@@ -379,7 +378,8 @@ impl OverlayPaint {
             scroll_visit: facts.scroll_visit,
             assistive_navigation: super::ASSISTIVE_NAVIGATION.get(),
             hairline: theme.border,
-            effective_width: Some(state.effective_sidebar_width().into()),
+            effective_width: Some(state.sidebar_visual_width().into()),
+            overlay_frame: state.sidebar_peeking().then(|| theme.frame_card_paint()),
             saved_collapsed: state.saved_section_collapsed,
             sealed: state.seal.refuses_durable(),
             page_takes: page_drop.as_ref().map(|model| model.takes.clone()).unwrap_or_default(),

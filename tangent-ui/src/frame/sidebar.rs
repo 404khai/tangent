@@ -110,7 +110,10 @@ pub(super) struct Ahead {
 impl BrowserFrame {
     pub(super) fn animate_sidebar_width(&mut self, from: f32, to: f32) {
         if (from - to).abs() < 0.5 || super::anim::reduce_motion() {
-            self.state.borrow_mut().sidebar_transition_width = None;
+            let mut state = self.state.borrow_mut();
+            state.sidebar_transition_width = None;
+            state.sidebar_peek_transition = false;
+            drop(state);
             self.sidebar_width_ease = None;
             self.sidebar_clock.finish();
             WindowState::report_viewport_geometry(&self.state);
@@ -123,56 +126,21 @@ impl BrowserFrame {
     }
 
     pub(super) fn toggle_sidebar_animated(&mut self) {
-        let (persist_autohide, from, to) = {
+        let (from, to) = {
             let mut state = self.state.borrow_mut();
-            let from = f32::from(state.effective_sidebar_width());
+            let from = f32::from(state.sidebar_visual_width());
+            state.sidebar_peek = false;
+            state.sidebar_peek_transition = false;
             if state.sidebar_collapsed {
                 state.sidebar_collapsed = false;
-                let to = if state.sidebar_autohide && !state.sidebar_peek {
-                    crate::state::COLLAPSED_SIDEBAR_EDGE
-                } else {
-                    f32::from(state.sidebar_width)
-                };
-                (None, from, to)
-            } else if state.sidebar_autohide {
-                if state.sidebar_peek {
-                    // Currently peeked open in Auto-Hide: retract back into Auto-Hide.
-                    state.sidebar_peek = false;
-                    (None, from, crate::state::COLLAPSED_SIDEBAR_EDGE)
-                } else {
-                    // Hidden in Auto-Hide: ⌘S / Show Sidebar pins the sidebar back open.
-                    state.sidebar_autohide = false;
-                    (Some(false), from, f32::from(state.sidebar_width))
-                }
+                (from, f32::from(state.sidebar_width))
             } else {
                 state.sidebar_collapsed = true;
                 // Collapsed reserves the 8px frame edge (symmetric island
                 // insets) — the collapsed value of effective_sidebar_width.
-                (None, from, crate::state::COLLAPSED_SIDEBAR_EDGE)
+                (from, crate::state::COLLAPSED_SIDEBAR_EDGE)
             }
         };
-        if let Some(enabled) = persist_autohide {
-            crate::state::persist_sidebar_autohide(enabled);
-        }
-        self.animate_sidebar_width(from, to);
-    }
-
-    pub(super) fn toggle_sidebar_autohide_animated(&mut self) {
-        let (enabled, from, to) = {
-            let mut state = self.state.borrow_mut();
-            let from = f32::from(state.effective_sidebar_width());
-            state.sidebar_autohide = !state.sidebar_autohide;
-            if state.sidebar_autohide {
-                state.sidebar_peek = false;
-            }
-            let to = if state.sidebar_collapsed || (state.sidebar_autohide && !state.sidebar_peek) {
-                crate::state::COLLAPSED_SIDEBAR_EDGE
-            } else {
-                f32::from(state.sidebar_width)
-            };
-            (state.sidebar_autohide, from, to)
-        };
-        crate::state::persist_sidebar_autohide(enabled);
         self.animate_sidebar_width(from, to);
     }
 
@@ -186,6 +154,7 @@ impl BrowserFrame {
         let width = from + (to - from) * eased_out_cubic(t);
         self.state.borrow_mut().sidebar_transition_width = (t < 1.0).then_some(px(width.max(0.0)).into());
         if t >= 1.0 {
+            self.state.borrow_mut().sidebar_peek_transition = false;
             self.sidebar_width_ease = None;
             self.sidebar_clock.finish();
         }

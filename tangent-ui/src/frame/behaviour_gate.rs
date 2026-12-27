@@ -1586,8 +1586,8 @@ pub(super) fn sidebar_scripts() -> Vec<Script> {
             Exit,
         ]),
         s("peek_exit", vec![
-            Host("sidebar auto-hidden and peeked", |state| {
-                state.sidebar_autohide = true;
+            Host("sidebar collapsed and peeked", |state| {
+                state.sidebar_collapsed = true;
                 state.sidebar_peek = true;
             }),
             Hover(At::Point("over the peeked sidebar", 100.0, 300.0)),
@@ -2384,10 +2384,6 @@ pub(super) fn overview_scripts() -> Vec<Script> {
 /// auto-hidden sidebar's reveal and retract.
 pub(super) fn sidebar_edge_scripts() -> Vec<Script> {
     use Step::*;
-    fn autohidden(state: &mut WindowState) {
-        sidebar_seed(state);
-        state.sidebar_autohide = true;
-    }
     fn collapsed(state: &mut WindowState) {
         sidebar_seed(state);
         state.sidebar_collapsed = true;
@@ -2401,16 +2397,15 @@ pub(super) fn sidebar_edge_scripts() -> Vec<Script> {
         s("sidebar_resize_released_outside", sidebar_seed, vec![Drag(edge(200.0), At::Point("past the window", 1600.0, 500.0)), Hover(to(700.0))]),
         s("sidebar_resize_right_button", sidebar_seed, vec![RightClick(edge(200.0)), RightClick(edge(197.0)), Hover(to(320.0))]),
         s("sidebar_resize_collapsed", collapsed, vec![Drag(edge(8.0), to(200.0))]),
-        s("sidebar_autohide", autohidden, vec![
+        s("sidebar_collapsed_peek", collapsed, vec![
             Hover(At::Point("the window's left edge", 4.0, 400.0)),
             Hover(At::Point("inside the peeked sidebar", 120.0, 400.0)),
-            Hover(At::Point("just inside the retract line", 190.0, 400.0)),
-            Hover(At::Point("near the peeked sidebar's edge", 196.0, 400.0)),
+            Hover(At::Point("near the peeked sidebar's edge", 260.0, 400.0)),
             Hover(At::Point("off the edge strip", 40.0, 400.0)),
             Hover(At::Point("the window's left edge", 2.0, 400.0)),
             Exit,
         ]),
-        s("sidebar_autohide_released_outside", autohidden, vec![
+        s("sidebar_collapsed_peek_released_outside", collapsed, vec![
             Hover(At::Point("the window's left edge", 4.0, 400.0)),
             Drag(At::Point("the peeked sidebar", 120.0, 640.0), At::Point("past the window", 1600.0, 640.0)),
         ]),
@@ -3370,8 +3365,8 @@ fn the_secant_sidebar_edge_matches_its_logs() {
         "sidebar_resize_released_outside",
         "sidebar_resize_right_button",
         "sidebar_resize_collapsed",
-        "sidebar_autohide",
-        "sidebar_autohide_released_outside",
+        "sidebar_collapsed_peek",
+        "sidebar_collapsed_peek_released_outside",
     ];
     let failures = secant_differences(sidebar_edge_scripts(), &names);
     assert!(failures.is_empty(), "{failures}");
