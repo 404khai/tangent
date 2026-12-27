@@ -3119,8 +3119,8 @@ impl WindowState {
     /// width it must land on before the drain removes it.
     fn base_sidebar_width(&self) -> Pixels {
         if self.sidebar_collapsed {
-            // Closed: the sidebar is gone and the page fills the window.
-            px(0.0)
+            // Matches the frame gutter ([`EDGE_PADDING`]).
+            px(COLLAPSED_SIDEBAR_EDGE)
         } else {
             self.sidebar_width
         }
@@ -4530,13 +4530,11 @@ mod space_draft_layout_tests {
         let mut state = WindowState::new(1280.0, 800.0, std::ptr::null_mut(), None, None);
         state.sidebar_width = px(263.0);
         state.sidebar_collapsed = true;
-        state.sidebar_url_bar = true;
-        assert_eq!(state.page_rect(), (0, 0, 1280, 800), "closed fills the window");
         let before = state.page_rect();
-        assert_eq!(state.effective_sidebar_width(), px(0.0));
+        assert_eq!(state.effective_sidebar_width(), px(COLLAPSED_SIDEBAR_EDGE));
         state.sidebar_peek = true;
         assert_eq!(state.page_rect(), before);
-        assert_eq!(state.effective_sidebar_width(), px(0.0));
+        assert_eq!(state.effective_sidebar_width(), px(COLLAPSED_SIDEBAR_EDGE));
         assert_eq!(state.sidebar_visual_width(), px(263.0));
         assert!(state.sidebar_peeking());
         state.sidebar_peek = false;
@@ -4813,15 +4811,6 @@ pub(crate) fn island_edges(
     recede: f32,
 ) -> (f32, f32, f32, f32) {
     let inset = PEEK_RECEDE_INSET * recede.clamp(0.0, 1.0);
-    if sidebar_width <= 0.0 {
-        // A closed sidebar has no frame gutter: the page reaches every edge.
-        return (
-            inset,
-            inset,
-            window_width - inset,
-            window_height - inset,
-        );
-    }
     (
         sidebar_width + inset,
         EDGE_PADDING + inset,

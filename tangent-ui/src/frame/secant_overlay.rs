@@ -3141,7 +3141,7 @@ mod tests {
         assert_eq!(collapsed.sidebar, None, "a collapsed sidebar is not drawn");
         assert!(collapsed.top_bar.is_some_and(|bar| bar.sidebar_collapsed), "the bar offers to show it");
         let closed_page = s.page_rect();
-        assert_eq!((closed_page.0, closed_page.2), (0, 1280), "closed fills the window's width");
+        assert_eq!(s.effective_sidebar_width(), crate::ui_types::px(crate::state::COLLAPSED_SIDEBAR_EDGE));
         s.sidebar_peek = true;
         let peeked = OverlayPaint::capture(&s, &theme, &facts);
         assert_eq!(peeked.sidebar, Some(SidebarModel::capture(&s)), "a peeked sidebar paints the open sidebar's surface");

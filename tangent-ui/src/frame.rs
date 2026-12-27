@@ -809,7 +809,7 @@ impl BrowserFrame {
                 let to = if peek {
                     f32::from(state.sidebar_width)
                 } else {
-                    0.0
+                    crate::state::COLLAPSED_SIDEBAR_EDGE
                 };
                 Some((from, to))
             }

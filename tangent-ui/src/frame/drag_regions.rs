@@ -257,7 +257,7 @@ pub(crate) fn compute_drag_zones(layout: &DragZoneLayout) -> Vec<DragZone> {
         // window (nothing interactive ever paints there; the auto-hide peek
         // hot-zone only listens for hover moves, which still arrive from a
         // host-claimed region via the tracking area).
-        push_zone(&mut zones, 0.0, 0.0, crate::state::COLLAPSED_SIDEBAR_EDGE, win_h);
+        push_zone(&mut zones, 0.0, 0.0, layout.sidebar_width, win_h);
     } else if layout.sidebar_expanded {
         if let Some(content_top) = layout.sidebar_content_top {
             let y1 = layout
