@@ -54,22 +54,19 @@ const PANEL_TOP: Hsla = hsla(0.0, 0.0, 0.275, 0.96);
 const PANEL_BOTTOM: Hsla = hsla(0.0, 0.0, 0.255, 0.96);
 /// The dark bezel that frames each card's page preview.
 const BEZEL: Hsla = hsla(0.60, 0.06, 0.185, 1.0);
+/// A card whose page preview has not landed yet: plain near-black, carrying
+/// only its favicon.
+const PLACEHOLDER: Hsla = hsla(0.0, 0.0, 0.105, 1.0);
 /// How far the page preview sits inside its card's bezel.
 const BEZEL_INSET: f32 = 7.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CardModel {
     pub title: String,
-    /// The page's site, shown in the fallback preview's address strip.
-    pub host: String,
     pub favicon_png: Option<Png>,
     /// The live page preview the host captured for this tab, when one has
     /// arrived.
     pub preview_png: Option<Png>,
-    /// The fallback preview's page tint, top and bottom, for a card whose
-    /// thumbnail has not landed yet.
-    pub tint_top: Hsla,
-    pub tint_bottom: Hsla,
     /// The tab the window shows now.
     pub active: bool,
 }
@@ -96,25 +93,14 @@ pub(crate) struct TabSwitcherModel {
 impl TabSwitcherModel {
     pub(crate) fn capture(projection: &super::tab_switcher::TabSwitcherProjection, theme: &Theme) -> Self {
         let dark = theme.appearance.is_dark();
-        let light = if dark { 0.38 } else { 0.78 };
         let cards = projection
             .cards
             .iter()
-            .map(|card| {
-                let host = display_host(&card.url);
-                let (hue, sat) = match card.accent {
-                    Some(color) => (color.h, (color.s * 0.55).clamp(0.08, 0.42)),
-                    None => (hue_of(&host), 0.22),
-                };
-                CardModel {
-                    title: card.title.clone(),
-                    host,
-                    favicon_png: card.favicon_png.clone(),
-                    preview_png: card.preview_png.clone(),
-                    tint_top: hsla(hue, sat, light, 1.0),
-                    tint_bottom: hsla(hue, sat, light - 0.11, 1.0),
-                    active: card.active,
-                }
+            .map(|card| CardModel {
+                title: card.title.clone(),
+                favicon_png: card.favicon_png.clone(),
+                preview_png: card.preview_png.clone(),
+                active: card.active,
             })
             .collect();
         let selected = projection.selected.min(projection.cards.len().saturating_sub(1));
@@ -139,25 +125,6 @@ impl TabSwitcherModel {
     pub(crate) fn counter(&self) -> String {
         format!("{} / {}", self.selected + 1, self.cards.len())
     }
-}
-
-/// The site a page address names, without `www.`.
-fn display_host(url: &str) -> String {
-    url::Url::parse(url)
-        .ok()
-        .and_then(|parsed| parsed.host_str().map(str::to_string))
-        .map(|host| host.strip_prefix("www.").unwrap_or(&host).to_string())
-        .filter(|host| !host.is_empty())
-        .unwrap_or_else(|| url.to_string())
-}
-
-/// A stable hue for a page with no colour of its own.
-fn hue_of(name: &str) -> f32 {
-    let mut hash: u32 = 2166136261;
-    for byte in name.bytes() {
-        hash = (hash ^ u32::from(byte)).wrapping_mul(16777619);
-    }
-    (hash % 360) as f32 / 360.0
 }
 
 /// The panel's rectangle in the window: just under half the window's width,
@@ -330,9 +297,9 @@ fn card_element(card: &CardModel, place: &CardPlacement, model: &TabSwitcherMode
             (shot, Some(badge))
         }
         None => {
-            // No preview yet: a plain card in the page's own tint, carrying
-            // only its favicon — centred on the selected card, in the corner
-            // facing away from the carousel's middle on the others.
+            // No preview yet: a plain near-black card carrying only its
+            // favicon — centred on the selected card, in the corner facing
+            // away from the carousel's middle on the others.
             let tile = match corner {
                 FaviconCorner::Centre => (44.0 * k).clamp(20.0, 44.0),
                 _ => (24.0 * k).clamp(14.0, 24.0),
@@ -362,7 +329,7 @@ fn card_element(card: &CardModel, place: &CardPlacement, model: &TabSwitcherMode
                 .left(0.0)
                 .top(0.0)
                 .size(iw, ih)
-                .fill(Gradient::vertical().stop(0.0, paint(card.tint_top)).stop(1.0, paint(card.tint_bottom)))
+                .fill(paint(PLACEHOLDER))
                 .child(holder)
                 .decorative();
             (plain, None)
@@ -606,7 +573,6 @@ mod tests {
         let model = TabSwitcherModel::capture(&projection(5, 2), &Theme::default_dark());
         assert_eq!(model.counter(), "3 / 5");
         assert_eq!(scale_of(1090.0), 1.0, "the reference panel width is the design unit");
-        assert_eq!(model.cards[0].host, "site-1.example");
         assert_eq!(model.cards[2].title, "Tab 3");
         assert!(model.cards[0].active && !model.cards[1].active);
         assert!(model.opening);
@@ -615,15 +581,16 @@ mod tests {
     }
 
     #[test]
-    fn a_page_tint_shapes_its_card_in_both_appearances() {
-        let mut with_tint = projection(1, 0);
-        with_tint.cards[0].accent = Some(hsla(0.6, 0.8, 0.5, 1.0));
+    fn a_placeholder_card_is_plain_black_not_tinted_by_the_site() {
+        let mut with_accent = projection(1, 0);
+        with_accent.cards[0].accent = Some(hsla(0.6, 0.8, 0.5, 1.0));
+        with_accent.cards[0].url = "https://green.example/".into();
         for appearance in [crate::theme::Appearance::Dark, crate::theme::Appearance::Light] {
             let theme = Theme::resolve(&SpaceTheme { appearance, ..SpaceTheme::default_dark() });
-            let model = TabSwitcherModel::capture(&with_tint, &theme);
-            let card = &model.cards[0];
-            assert!((card.tint_top.h - 0.6).abs() < 1e-4, "keeps the page's own hue");
-            assert!(card.tint_top.l > card.tint_bottom.l);
+            let model = TabSwitcherModel::capture(&with_accent, &theme);
+            assert!(model.cards[0].preview_png.is_none());
+            assert!(PLACEHOLDER.s < 0.001, "no site colour: {}", PLACEHOLDER.s);
+            assert!(PLACEHOLDER.l < 0.15, "near-black: {}", PLACEHOLDER.l);
         }
     }
 }
