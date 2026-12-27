@@ -17,10 +17,14 @@ mount
   focus Window
 step 0: hover the window's left edge (4, 400)
   haptic alignment (one or more)
-  zone covers Button "Reload": zone [116.0, 0.0, 78.0, 42.0], control [106.0, 12.0, 28.0, 28.0]
+  zone covers Button "Back": zone [136.0, 8.0, 490.0, 36.0], control [118.0, 14.0, 24.0, 24.0]
+  zone covers Button "Forward": zone [136.0, 8.0, 490.0, 36.0], control [143.0, 14.0, 24.0, 24.0]
+  zone covers Button "Reload": zone [136.0, 8.0, 490.0, 36.0], control [168.0, 14.0, 24.0, 24.0]
   model - sidebar width 200 collapsed
   model + sidebar width 200 collapsed peek
   names + Navigation "Sidebar"
+  names + TextInput "Address"
+  names + Button "Site settings" collapsed
   names + Group "Favorites"
   names + Tab "Docs"
   names + Tab "Mail"
@@ -51,6 +55,8 @@ step 1: drag the peeked sidebar (120, 640) to past the window (1600, 640)
   model - sidebar width 200 collapsed peek
   model + sidebar width 200 collapsed
   names - Navigation "Sidebar"
+  names - TextInput "Address"
+  names - Button "Site settings" collapsed
   names - Group "Favorites"
   names - Tab "Docs"
   names - Tab "Mail"

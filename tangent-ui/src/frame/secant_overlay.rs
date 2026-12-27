@@ -33,8 +33,45 @@ use super::secant_command_bar;
 use super::secant_top_bar::{self, RootFacts, TopBarModel};
 use super::sidebar_model::SidebarModel;
 use super::{DispatchGuard, HostBridge, StripScrim};
-use crate::state::WindowState;
+use crate::state::{EDGE_PADDING, ISLAND_RADIUS, WindowState};
 use crate::theme::Theme;
+
+/// The page corner revealed beside a peeking sidebar: the frame-colored cutout
+/// around a rounded page corner at `left`, either the top or the bottom.
+fn peek_page_corner(
+    left: f32,
+    top: Option<f32>,
+    bottom: Option<f32>,
+    radius: f32,
+    color: crate::ui_types::Hsla,
+    flipped: bool,
+) -> El {
+    use secant::vector::{Icon, Path};
+    let r = radius.max(1.0);
+    let mut path = Path::new();
+    let steps = 12usize;
+    if flipped {
+        path = path.move_to(0.0, r).line_to(r, r);
+        for i in 0..=steps {
+            let a = (90.0 + 90.0 * i as f32 / steps as f32).to_radians();
+            path = path.line_to(r + r * a.cos(), r * a.sin());
+        }
+    } else {
+        path = path.move_to(0.0, 0.0).line_to(r, 0.0);
+        for i in 0..=steps {
+            let a = (-90.0 - 90.0 * i as f32 / steps as f32).to_radians();
+            path = path.line_to(r + r * a.cos(), r + r * a.sin());
+        }
+    }
+    let marker = Icon::new([0.0, 0.0, r, r], vec![path.close().fill()]);
+    let mut el = icon(&marker).size(r, r).ink(Paint::hsla(color.h, color.s, color.l, 1.0)).decorative();
+    if let Some(top) = top {
+        el = el.left(left).top(top);
+    } else if let Some(bottom) = bottom {
+        el = el.left(left).bottom(bottom);
+    }
+    el
+}
 
 /// Everything the overlay paints, derived from the window's state and the
 /// shared theme.
@@ -110,6 +147,9 @@ pub(crate) struct OverlayPaint {
     pub peek: Option<super::secant_peek::PeekModel>,
     /// A Peek is attached: its keys are live, card shown or not.
     pub peek_attached: bool,
+    /// The top of the page card while the sidebar peeks, so the page-corner
+    /// cutout lands on the real page edge.
+    pub peek_page_top: Option<f32>,
     pub agent: AgentOverlayPaint,
     /// The kit theme the chrome wears: the frame's resolved theme (a draft, a
     /// swipe's blend and a slide included).
@@ -179,34 +219,6 @@ pub(crate) fn backdrop_under_color(theme: &Theme) -> [f32; 3] {
     let t = theme.backdrop_lightness.clamp(0.0, 1.0);
     let host = 0.06 + (0.85 - 0.06) * t;
     [r * a + host * (1.0 - a), g * a + host * (1.0 - a), b * a + host * (1.0 - a)]
-}
-
-/// The sidebar's surface for a peek: the open sidebar's frame material
-/// composited opaque over the host backdrop band, so it reads the same over
-/// the page as it does beside it.
-fn peek_sidebar_frame(theme: &Theme) -> crate::theme::FramePaint {
-    let paint = theme.frame_paint();
-    let t = theme.backdrop_lightness.clamp(0.0, 1.0);
-    let host = 0.06 + (0.85 - 0.06) * t;
-    let stops = paint
-        .stops
-        .iter()
-        .map(|(at, color)| {
-            let (r, g, b) = crate::theme::hsl_to_rgb(color.h, color.s, color.l);
-            let a = color.a.clamp(0.0, 1.0);
-            let (h, s, l) = crate::theme::rgb_to_hsl(
-                r * a + host * (1.0 - a),
-                g * a + host * (1.0 - a),
-                b * a + host * (1.0 - a),
-            );
-            (*at, crate::ui_types::hsla(h, s, l, 1.0))
-        })
-        .collect();
-    crate::theme::FramePaint {
-        angle_deg: paint.angle_deg,
-        stops,
-        grain: paint.grain,
-    }
 }
 
 /// The kit theme for the frame's resolved theme: its representative frame
@@ -352,7 +364,7 @@ impl OverlayPaint {
             || surfaces_gallery.as_ref().is_some_and(|(_, has_top_bar, _)| !has_top_bar);
         let has_top_bar = state.has_top_bar();
         let top_bar = (!state.fullscreen && !hide_top_bar_for_native && has_top_bar).then(|| TopBarModel::capture(state, facts));
-        let sidebar_bar = (!state.fullscreen && !has_top_bar).then(|| TopBarModel::capture(state, facts));
+        let sidebar_bar = (!state.fullscreen && (!has_top_bar || state.sidebar_peeking())).then(|| TopBarModel::capture(state, facts));
         let command_bar = if state.fullscreen { None } else { facts.palette.clone() };
         let history = if state.fullscreen {
             None
@@ -407,7 +419,7 @@ impl OverlayPaint {
             assistive_navigation: super::ASSISTIVE_NAVIGATION.get(),
             hairline: theme.border,
             effective_width: Some(state.sidebar_visual_width().into()),
-            overlay_frame: state.sidebar_peeking().then(|| peek_sidebar_frame(theme)),
+            overlay_frame: state.sidebar_peeking().then(|| theme.frame_paint()),
             saved_collapsed: state.saved_section_collapsed,
             sealed: state.seal.refuses_durable(),
             page_takes: page_drop.as_ref().map(|model| model.takes.clone()).unwrap_or_default(),
@@ -429,6 +441,7 @@ impl OverlayPaint {
         let prompts = (!state.fullscreen).then(|| super::secant_surfaces::PromptsModel::capture(state, &facts.prompts));
         let peek = facts.peek.as_ref().and_then(|frame| super::secant_peek::PeekModel::capture(state, theme, frame));
         let peek_attached = state.peek.is_some();
+        let peek_page_top = state.sidebar_peeking().then(|| crate::state::EDGE_PADDING + if has_top_bar { crate::state::TOP_BAR_HEIGHT } else { 0.0 });
         let webkit_active = state.page_engine == crate::state::PageEngine::WebKit && !state.empty_state;
         let about = (!state.fullscreen && state.about_open).then(|| super::secant_about::AboutModel::capture(state));
         let settings = settings_pane.map(|_| super::secant_settings::SettingsModel::capture(state));
@@ -447,7 +460,7 @@ impl OverlayPaint {
         let site_menu_from_lock = state.site_menu_from_lock;
         let download_notice = state.download_arrival.filter(|a| a.after_hold)
             .map(|_| super::surfaces::card_column(crate::surfaces::Pane::Leading, &state.page_layout()));
-        Self { checking_mail: facts.checking_mail && !state.fullscreen, download_notice, recent: state.tray_downloads(), arrival: state.download_arrival, saved_revision: state.saved_revision, sidebar, drawn_page, top_bar, prompts, command_bar, site_menu, back_history: state.back_history.menu.clone(), translation: state.translation_panel.as_ref().filter(|p| p.visible).map(|p| p.model.clone()), landing, remote_active, onboarding, draft, library, history, reading_list, overview, extension_popup, extension_side_panel, dividers, split_divider, page_drop, edge, sidebar_extras, rebind, profile_sheet, icon_picker, theme_picker, width: state.width as f32, height: state.height as f32, sidebar_resizing: state.sidebar_resizing, split_dragging: state.split_drag.is_some(), scrim, peek, peek_attached, agent, theme: Some(theme_spec(theme)), backdrop: Some(composite_band_for_lightness(theme, theme.backdrop_lightness)), backdrop_under: Some(backdrop_under_color(theme)), webkit_active, about, saved_data, settings, extensions, dev, surfaces_gallery, frameless_loading, site_menu_from_lock }
+        Self { checking_mail: facts.checking_mail && !state.fullscreen, download_notice, recent: state.tray_downloads(), arrival: state.download_arrival, saved_revision: state.saved_revision, sidebar, drawn_page, top_bar, prompts, command_bar, site_menu, back_history: state.back_history.menu.clone(), translation: state.translation_panel.as_ref().filter(|p| p.visible).map(|p| p.model.clone()), landing, remote_active, onboarding, draft, library, history, reading_list, overview, extension_popup, extension_side_panel, dividers, split_divider, page_drop, edge, sidebar_extras, rebind, profile_sheet, icon_picker, theme_picker, width: state.width as f32, height: state.height as f32, sidebar_resizing: state.sidebar_resizing, split_dragging: state.split_drag.is_some(), scrim, peek, peek_attached, peek_page_top, agent, theme: Some(theme_spec(theme)), backdrop: Some(composite_band_for_lightness(theme, theme.backdrop_lightness)), backdrop_under: Some(backdrop_under_color(theme)), webkit_active, about, saved_data, settings, extensions, dev, surfaces_gallery, frameless_loading, site_menu_from_lock }
     }
 }
 
@@ -679,6 +692,13 @@ pub(crate) fn element(cx: &mut Cx, overlay: &OverlayPaint) -> El {
             root = root.child(cx.memo(SIDEBAR_VIEW, facts, |cx, (host, model, draft, library, reading, extras)| {
                 secant_sidebar::element(cx, model, &host.0, draft.as_ref(), library.as_ref(), reading.as_ref(), extras)
             }));
+            if let (Some(width), Some(frame), Some(page_top)) = (overlay.sidebar_extras.effective_width, overlay.sidebar_extras.overlay_frame.as_ref(), overlay.peek_page_top)
+                && let (Some((_, top_color)), Some((_, bottom_color))) = (frame.stops.first(), frame.stops.last())
+            {
+                root = root
+                    .child(peek_page_corner(width, Some(page_top), None, ISLAND_RADIUS, *top_color, false))
+                    .child(peek_page_corner(width, None, Some(EDGE_PADDING), ISLAND_RADIUS, *bottom_color, true));
+            }
         }
         // Tangent's own tab pages (`tangent://settings`, `tangent://surfaces`)
         // occupy the page island at page z-order: beside the live sidebar and
@@ -2663,6 +2683,7 @@ mod tests {
             scrim: super::super::peek_strip_scrim(&theme, s.effective_sidebar_width().into(), s.width as f32, s.peek_recede),
             peek: None,
             peek_attached: false,
+            peek_page_top: None,
             agent: AgentOverlayPaint::new(&s, &theme, Some(&driven())),
             theme: None,
             backdrop: None,
@@ -3145,7 +3166,9 @@ mod tests {
         s.sidebar_peek = true;
         let peeked = OverlayPaint::capture(&s, &theme, &facts);
         assert_eq!(peeked.sidebar, Some(SidebarModel::capture(&s)), "a peeked sidebar paints the open sidebar's surface");
-        assert_eq!(peeked.sidebar_extras.overlay_frame, Some(peek_sidebar_frame(&theme)), "the peek carries the sidebar material");
+        assert_eq!(peeked.sidebar_extras.overlay_frame, Some(theme.frame_paint()), "the peek carries the sidebar material");
+        assert_eq!(peeked.sidebar_extras.effective_width, Some(s.sidebar_width.into()), "the peek shows the whole sidebar");
+        assert_eq!(peeked.peek_page_top, Some(crate::state::EDGE_PADDING + crate::state::TOP_BAR_HEIGHT), "the page corner sits at the page's own top");
         assert_eq!(s.page_rect(), closed_page, "peek never resizes the closed page");
         s.sidebar_peek = false;
         s.sidebar_collapsed = false;
