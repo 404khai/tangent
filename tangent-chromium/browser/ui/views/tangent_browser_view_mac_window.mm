@@ -8,6 +8,7 @@
 // tangent_browser_view_mac.mm, which loads the bridge and owns g_host_views.
 
 #include "tangent/browser/ui/views/tangent_browser_view_mac.h"
+#include "tangent/browser/tabs/tangent_tab_id.h"
 #include "tangent/browser/webkit/tangent_content_engine.h"
 #include "tangent/browser/webkit/tangent_webkit_surface.h"
 
@@ -182,7 +183,7 @@ void WindowSetTabPreviewGpuiMac(uintptr_t handle,
   if (!uuid.is_valid()) {
     return;
   }
-  const base::span<const uint8_t, 16> bytes = uuid.AsBytes();
+  const std::array<uint8_t, 16> bytes = TangentTabId::ToBytes(uuid);
   CallWindow(handle, &TangentGpuiApi::window_set_tab_preview, bytes.data(),
              profile_key.c_str(),
              preview_png.empty() ? nullptr : preview_png.data(),
