@@ -124,7 +124,7 @@ impl TabSwitcherModel {
             visibility: projection.visibility,
             opening: projection.opening,
             dark,
-            scrim: theme.overlay,
+            scrim: theme.overlay.alpha((theme.overlay.a * 0.32).min(0.20)),
             card_bg: theme.palette_bg,
             card_border: theme.border,
             pill_bg: hsla(0.0, 0.0, 1.0, 0.078),
@@ -160,15 +160,38 @@ fn hue_of(name: &str) -> f32 {
     (hash % 360) as f32 / 360.0
 }
 
-/// The panel's rectangle in the window: a wide soft-edged box across most of
-/// the window, centred vertically.
+/// The panel's rectangle in the window: just under half the window's width,
+/// proportioned like the reference panel (about 31% of that width tall) and
+/// centred. Every inner metric scales with the panel via [`scale_of`].
 fn panel_box(width: f32, height: f32) -> (f32, f32, f32, f32) {
-    let margin = (width * 0.04).clamp(16.0, 84.0);
-    let panel_w = (width - margin * 2.0).max(320.0);
-    let panel_h = (panel_w * 0.30).clamp(260.0, (height - 24.0).max(260.0)).min(height - 24.0);
+    let panel_w = (width * 0.48).clamp(300.0, 1200.0);
+    let panel_h = (panel_w * 0.328).min((height - 24.0).max(160.0));
     let x = (width - panel_w) / 2.0;
     let y = (height - panel_h) / 2.0;
     (x, y, panel_w, panel_h)
+}
+
+/// The design is drawn at the reference panel width of 1090 pt; a panel of
+/// another width scales every metric by this factor.
+fn scale_of(panel_w: f32) -> f32 {
+    (panel_w / 1090.0).clamp(0.34, 1.15)
+}
+
+/// Where a card's placeholder favicon sits: centred on the selected card,
+/// top-right on cards after it and top-left on cards before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FaviconCorner {
+    Centre,
+    TopLeft,
+    TopRight,
+}
+
+pub(crate) fn favicon_corner(index: usize, selected: usize) -> FaviconCorner {
+    match index.cmp(&selected) {
+        std::cmp::Ordering::Equal => FaviconCorner::Centre,
+        std::cmp::Ordering::Less => FaviconCorner::TopLeft,
+        std::cmp::Ordering::Greater => FaviconCorner::TopRight,
+    }
 }
 
 /// Where one card lands in the carousel, in panel-local points, with a scale
@@ -196,8 +219,8 @@ pub(crate) fn placements(cards: usize, selected: usize, width: f32, height: f32,
         return Vec::new();
     }
     let visibility = visibility.clamp(0.0, 1.0);
-    let card_w = (width * 0.318).clamp(260.0, 430.0);
-    let card_h = (card_w * 0.622).round();
+    let card_w = width * 0.3183;
+    let card_h = card_w * 0.622;
     let center_x = width / 2.0;
     let center_y = height * 0.387;
     let rise = (1.0 - visibility) * super::anim::PANEL_RISE * 2.0;
@@ -212,7 +235,7 @@ pub(crate) fn placements(cards: usize, selected: usize, width: f32, height: f32,
         let h = card_h * SCALE[away];
         let side = if offset < 0 { -1.0 } else { 1.0 };
         let x = center_x + side * SPACING[away] * card_w - w / 2.0;
-        let y = center_y - h / 2.0 + away as f32 * 1.5 + rise;
+        let y = center_y - h / 2.0 + away as f32 * 1.5 * scale_of(width) + rise;
         list.push(CardPlacement {
             index,
             x,
@@ -242,16 +265,17 @@ pub(crate) fn element(_cx: &mut Cx, model: &TabSwitcherModel, width: f32, height
     let scrim = model.scrim.alpha(model.scrim.a * vis);
     root = root.child(el().key("tab-switcher-scrim").inset(0.0).fill(paint(scrim)));
     let (px, py, pw, ph) = panel_box(width, height);
+    let k = scale_of(pw);
     let mut panel = stack()
         .key(PANEL)
         .left(px)
         .top(py)
         .size(pw, ph)
-        .radius(20.0)
+        .radius((20.0 * k).clamp(10.0, 20.0))
         .squircle()
         .clip()
         .fill(Gradient::vertical().stop(0.0, paint(PANEL_TOP)).stop(1.0, paint(PANEL_BOTTOM)))
-        .shadow(Shadow::drop(12.0, 40.0).paint(Paint::black(0.40)))
+        .shadow(Shadow::drop(12.0 * k, 40.0 * k).paint(Paint::black(0.40)))
         .opacity(vis)
         .translate(0.0, (1.0 - vis) * super::anim::PANEL_RISE);
     if model.cards.is_empty() {
@@ -261,11 +285,11 @@ pub(crate) fn element(_cx: &mut Cx, model: &TabSwitcherModel, width: f32, height
     let mut cards = stack().fill_width().fill_height();
     for place in &places {
         if let Some(card) = model.cards.get(place.index) {
-            cards = cards.child(card_element(card, place, model, &card_key(place.index)));
+            cards = cards.child(card_element(card, place, model, &card_key(place.index), k));
         }
     }
     panel = panel.child(cards);
-    panel = panel.child(pill(model, ph));
+    panel = panel.child(pill(model, ph, k));
     root.child(panel)
 }
 
@@ -276,118 +300,97 @@ fn favicon_or_globe(png: Option<&Png>, size: f32) -> El {
     }
 }
 
-fn card_element(card: &CardModel, place: &CardPlacement, _model: &TabSwitcherModel, key: &str) -> El {
+fn card_element(card: &CardModel, place: &CardPlacement, model: &TabSwitcherModel, key: &str, k: f32) -> El {
     let (w, h) = (place.width, place.height);
-    let iw = (w - BEZEL_INSET * 2.0).max(1.0);
-    let ih = (h - BEZEL_INSET * 2.0).max(1.0);
-    let preview = match card.preview_png.as_ref().and_then(secant_favicons::bitmap) {
-        Some(bitmap) => image(&bitmap)
-            .key(format!("{key}-preview"))
-            .left(0.0)
-            .top(0.0)
-            .size(iw, ih)
-            .fit(Fit::Cover)
-            .decorative(),
-        None => {
-            // No thumbnail yet: a page-shaped card in the page's own tint,
-            // never a blank gray box.
-            let bar = row()
-                .fill_width()
-                .height((ih * 0.13).clamp(14.0, 22.0))
-                .padding_sides([8.0, 0.0, 8.0, 0.0])
-                .gap(4.0)
-                .align(Align::Center)
-                .children((0..3).map(|_| el().size(4.0, 4.0).radius(2.0).fill(Paint::white(0.5)).decorative()))
-                .child(
-                    row()
-                        .grow()
-                        .height((ih * 0.075).clamp(9.0, 13.0))
-                        .radius(6.0)
-                        .fill(Paint::black(0.18))
-                        .padding_sides([6.0, 0.0, 6.0, 0.0])
-                        .align(Align::Center)
-                        .child(
-                            text(card.host.clone())
-                                .font_size((ih * 0.05).clamp(7.0, 9.0))
-                                .weight(500.0)
-                                .ink(Paint::white(0.80))
-                                .truncate()
-                                .decorative(),
-                        )
-                        .decorative(),
-                )
+    let inset = (BEZEL_INSET * k).max(3.0);
+    let iw = (w - inset * 2.0).max(1.0);
+    let ih = (h - inset * 2.0).max(1.0);
+    let corner = favicon_corner(place.index, model.selected);
+    let (preview, badge): (El, Option<El>) = match card.preview_png.as_ref().and_then(secant_favicons::bitmap) {
+        Some(bitmap) => {
+            let shot = image(&bitmap)
+                .key(format!("{key}-preview"))
+                .left(0.0)
+                .top(0.0)
+                .size(iw, ih)
+                .fit(Fit::Cover)
                 .decorative();
-            let well = row()
-                .size((ih * 0.30).clamp(28.0, 56.0), (ih * 0.30).clamp(28.0, 56.0))
-                .radius((ih * 0.085).clamp(8.0, 16.0))
+            let badge = row()
+                .left((10.0 * k).max(5.0))
+                .top((10.0 * k).max(5.0))
+                .size((24.0 * k).clamp(14.0, 24.0), (24.0 * k).clamp(14.0, 24.0))
+                .radius((7.0 * k).clamp(4.0, 7.0))
                 .squircle()
                 .align(Align::Center)
                 .justify(Justify::Center)
-                .fill(Paint::white(0.14))
-                .hairline(Paint::white(0.22))
-                .child(favicon_or_globe(card.favicon_png.as_ref(), (ih * 0.17).clamp(18.0, 34.0)))
+                .fill(Paint::black(0.46))
+                .hairline(Paint::white(0.20))
+                .child(favicon_or_globe(card.favicon_png.as_ref(), (16.0 * k).clamp(10.0, 16.0)))
                 .decorative();
-            column()
-                .key(format!("{key}-mock"))
+            (shot, Some(badge))
+        }
+        None => {
+            // No preview yet: a plain card in the page's own tint, carrying
+            // only its favicon — centred on the selected card, in the corner
+            // facing away from the carousel's middle on the others.
+            let tile = match corner {
+                FaviconCorner::Centre => (44.0 * k).clamp(20.0, 44.0),
+                _ => (24.0 * k).clamp(14.0, 24.0),
+            };
+            let face = favicon_or_globe(card.favicon_png.as_ref(), tile);
+            let mut holder = row().child(face);
+            holder = match corner {
+                FaviconCorner::Centre => holder
+                    .key(format!("{key}-favicon"))
+                    .left(0.0)
+                    .top(0.0)
+                    .right(0.0)
+                    .bottom(0.0)
+                    .align(Align::Center)
+                    .justify(Justify::Center),
+                FaviconCorner::TopLeft => {
+                    let pad = (10.0 * k).max(5.0);
+                    holder.key(format!("{key}-favicon")).left(pad).top(pad)
+                }
+                FaviconCorner::TopRight => {
+                    let pad = (10.0 * k).max(5.0);
+                    holder.key(format!("{key}-favicon")).right(pad).top(pad)
+                }
+            };
+            let plain = stack()
+                .key(format!("{key}-placeholder"))
                 .left(0.0)
                 .top(0.0)
                 .size(iw, ih)
                 .fill(Gradient::vertical().stop(0.0, paint(card.tint_top)).stop(1.0, paint(card.tint_bottom)))
-                .child(bar)
-                .child(
-                    row()
-                        .fill_width()
-                        .grow()
-                        .align(Align::Center)
-                        .justify(Justify::Center)
-                        .gap(8.0)
-                        .child(well)
-                        .child(
-                            text(card.title.clone())
-                                .font_size((ih * 0.085).clamp(11.0, 18.0))
-                                .weight(650.0)
-                                .ink(Paint::white(0.94))
-                                .max_width(iw * 0.46)
-                                .truncate()
-                                .decorative(),
-                        ),
-                )
-                .decorative()
+                .child(holder)
+                .decorative();
+            (plain, None)
         }
     };
-    let badge = row()
-        .left(10.0)
-        .top(10.0)
-        .size(24.0, 24.0)
-        .radius(7.0)
-        .squircle()
-        .align(Align::Center)
-        .justify(Justify::Center)
-        .fill(Paint::black(0.46))
-        .hairline(Paint::white(0.20))
-        .child(favicon_or_globe(card.favicon_png.as_ref(), 16.0))
-        .decorative();
-    let screen = stack()
+    let mut screen = stack()
         .key(format!("{key}-screen"))
-        .left(BEZEL_INSET)
-        .top(BEZEL_INSET)
+        .left(inset)
+        .top(inset)
         .size(iw, ih)
-        .radius(8.0)
+        .radius((8.0 * k).clamp(5.0, 8.0))
         .squircle()
         .clip()
-        .child(preview)
-        .child(badge);
+        .child(preview);
+    if let Some(badge) = badge {
+        screen = screen.child(badge);
+    }
     let shadow = if place.selected {
-        Shadow::drop(10.0, 30.0).paint(Paint::black(0.52))
+        Shadow::drop(10.0 * k, 30.0 * k).paint(Paint::black(0.52))
     } else {
-        Shadow::drop(4.0, 14.0).paint(Paint::black(0.34))
+        Shadow::drop(4.0 * k, 14.0 * k).paint(Paint::black(0.34))
     };
     stack()
         .key(key)
         .left(place.x)
         .top(place.y)
         .size(w, h)
-        .radius(14.0)
+        .radius((14.0 * k).clamp(8.0, 14.0))
         .squircle()
         .clip()
         .fill(paint(BEZEL))
@@ -400,7 +403,7 @@ fn card_element(card: &CardModel, place: &CardPlacement, _model: &TabSwitcherMod
         .label(card.title.clone())
 }
 
-fn pill(model: &TabSwitcherModel, panel_h: f32) -> El {
+fn pill(model: &TabSwitcherModel, panel_h: f32, k: f32) -> El {
     let Some(card) = model.cards.get(model.selected) else {
         return row().decorative();
     };
@@ -411,42 +414,56 @@ fn pill(model: &TabSwitcherModel, panel_h: f32) -> El {
         let start = model.selected.saturating_sub(2).min(count - 5);
         start..start + 5
     };
-    let dots = row().gap(4.0).align(Align::Center).children(window.map(|index| {
+    let dots = row().gap((4.0 * k).max(2.0)).align(Align::Center).children(window.map(|index| {
         let on = index == model.selected;
         el()
-            .width(if on { 16.0 } else { 5.0 })
-            .height(if on { 6.0 } else { 5.0 })
-            .radius(3.0)
+            .width(if on { (16.0 * k).max(9.0) } else { (5.0 * k).max(3.0) })
+            .height((6.0 * k).max(3.5))
+            .radius((3.0 * k).max(2.0))
             .fill(paint(if on { model.accent } else { model.text_secondary.alpha(0.38) }))
             .decorative()
     }));
+    let face_size = (26.0 * k).clamp(14.0, 26.0);
     let face = row()
-        .size(26.0, 26.0)
-        .radius(8.0)
+        .size(face_size, face_size)
+        .radius((8.0 * k).clamp(4.0, 8.0))
         .squircle()
         .align(Align::Center)
         .justify(Justify::Center)
         .fill(Paint::white(0.92))
-        .child(favicon_or_globe(card.favicon_png.as_ref(), 20.0))
+        .child(favicon_or_globe(card.favicon_png.as_ref(), (20.0 * k).clamp(11.0, 20.0)))
         .decorative();
+    let height = (54.0 * k).clamp(26.0, 54.0);
     let capsule = row()
         .key(PILL)
-        .height(54.0)
-        .padding_sides([12.0, 16.0, 12.0, 18.0])
-        .gap(11.0)
+        .height(height)
+        .padding_sides([(12.0 * k).max(5.0), (16.0 * k).max(7.0), (12.0 * k).max(5.0), (18.0 * k).max(8.0)])
+        .gap((11.0 * k).max(5.0))
         .align(Align::Center)
-        .radius(27.0)
+        .radius(height / 2.0)
         .squircle()
         .fill(paint(model.pill_bg))
-        .shadow(Shadow::drop(2.0, 10.0).paint(Paint::black(0.26)))
+        .shadow(Shadow::drop(2.0 * k, 10.0 * k).paint(Paint::black(0.26)))
         .child(face)
-        .child(text(card.title.clone()).font_size(15.0).weight(650.0).ink(paint(model.text_primary)).max_width(230.0).truncate())
+        .child(
+            text(card.title.clone())
+                .font_size((15.0 * k).clamp(9.5, 15.0))
+                .weight(650.0)
+                .ink(paint(model.text_primary))
+                .max_width((230.0 * k).clamp(80.0, 230.0))
+                .truncate(),
+        )
         .child(dots)
-        .child(text(model.counter()).font_size(13.5).weight(600.0).ink(paint(model.text_secondary)));
+        .child(
+            text(model.counter())
+                .font_size((13.5 * k).clamp(8.5, 13.5))
+                .weight(600.0)
+                .ink(paint(model.text_secondary)),
+        );
     row()
         .left(0.0)
         .right(0.0)
-        .top(panel_h - 14.0 - 54.0)
+        .top(panel_h - (14.0 * k).max(6.0) - height)
         .justify(Justify::Center)
         .child(capsule)
 }
@@ -559,18 +576,36 @@ mod tests {
     }
 
     #[test]
-    fn the_panel_is_wide_glass_across_most_of_the_window() {
-        let (x, y, w, h) = panel_box(1400.0, 900.0);
-        assert!(w > 1400.0 * 0.8, "the panel spans most of the window: {w}");
-        assert!(x > 0.0 && x + w < 1400.0);
-        assert!((y + h / 2.0 - 450.0).abs() < 1e-3, "centred vertically");
-        assert!(h > 260.0 && h < 600.0);
+    fn the_panel_is_a_compact_glass_panel_centred_in_the_window() {
+        let (x, y, w, h) = panel_box(1900.0, 1150.0);
+        assert!(w > 1900.0 * 0.4 && w < 1900.0 * 0.6, "just under half the window: {w}");
+        assert!(h > 1150.0 * 0.2 && h < 1150.0 * 0.32, "about a quarter of the height: {h}");
+        assert!(x > 0.0 && x + w < 1900.0);
+        assert!((y + h / 2.0 - 575.0).abs() < 1e-3, "centred vertically");
+    }
+
+    #[test]
+    fn the_placeholder_favicon_faces_away_from_the_carousel_centre() {
+        assert_eq!(favicon_corner(2, 2), FaviconCorner::Centre, "the selected card centres its favicon");
+        assert_eq!(favicon_corner(1, 2), FaviconCorner::TopLeft, "cards left of the selection");
+        assert_eq!(favicon_corner(0, 2), FaviconCorner::TopLeft);
+        assert_eq!(favicon_corner(3, 2), FaviconCorner::TopRight, "cards right of the selection");
+        assert_eq!(favicon_corner(4, 2), FaviconCorner::TopRight);
+    }
+
+    #[test]
+    fn the_backdrop_veil_is_subtle() {
+        let theme = Theme::default_dark();
+        let model = TabSwitcherModel::capture(&projection(3, 0), &theme);
+        assert!(model.scrim.a <= 0.20, "the page behind stays clearly visible: {}", model.scrim.a);
+        assert!(model.scrim.a > 0.05, "still a veil");
     }
 
     #[test]
     fn the_pill_shows_the_selected_tab_and_its_place_in_the_ring() {
         let model = TabSwitcherModel::capture(&projection(5, 2), &Theme::default_dark());
         assert_eq!(model.counter(), "3 / 5");
+        assert_eq!(scale_of(1090.0), 1.0, "the reference panel width is the design unit");
         assert_eq!(model.cards[0].host, "site-1.example");
         assert_eq!(model.cards[2].title, "Tab 3");
         assert!(model.cards[0].active && !model.cards[1].active);
