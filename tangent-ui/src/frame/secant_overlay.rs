@@ -221,6 +221,34 @@ pub(crate) fn backdrop_under_color(theme: &Theme) -> [f32; 3] {
     [r * a + host * (1.0 - a), g * a + host * (1.0 - a), b * a + host * (1.0 - a)]
 }
 
+/// The sidebar's surface for a peek: the open sidebar's frame material
+/// composited opaque over the host backdrop band, so it reads the same over
+/// the page as it does beside it.
+fn peek_sidebar_frame(theme: &Theme) -> crate::theme::FramePaint {
+    let paint = theme.frame_paint();
+    let t = theme.backdrop_lightness.clamp(0.0, 1.0);
+    let host = 0.06 + (0.85 - 0.06) * t;
+    let stops = paint
+        .stops
+        .iter()
+        .map(|(at, color)| {
+            let (r, g, b) = crate::theme::hsl_to_rgb(color.h, color.s, color.l);
+            let a = color.a.clamp(0.0, 1.0);
+            let (h, s, l) = crate::theme::rgb_to_hsl(
+                r * a + host * (1.0 - a),
+                g * a + host * (1.0 - a),
+                b * a + host * (1.0 - a),
+            );
+            (*at, crate::ui_types::hsla(h, s, l, 1.0))
+        })
+        .collect();
+    crate::theme::FramePaint {
+        angle_deg: paint.angle_deg,
+        stops,
+        grain: paint.grain,
+    }
+}
+
 /// The kit theme for the frame's resolved theme: its representative frame
 /// color projected onto the kit's seed manifold, in the same appearance.
 /// Clamps lightness into the appearance's safe band so Secant's polarity
@@ -364,7 +392,7 @@ impl OverlayPaint {
             || surfaces_gallery.as_ref().is_some_and(|(_, has_top_bar, _)| !has_top_bar);
         let has_top_bar = state.has_top_bar();
         let top_bar = (!state.fullscreen && !hide_top_bar_for_native && has_top_bar).then(|| TopBarModel::capture(state, facts));
-        let sidebar_bar = (!state.fullscreen && (!has_top_bar || state.sidebar_peeking())).then(|| TopBarModel::capture(state, facts));
+        let sidebar_bar = (!state.fullscreen && !has_top_bar).then(|| TopBarModel::capture(state, facts));
         let command_bar = if state.fullscreen { None } else { facts.palette.clone() };
         let history = if state.fullscreen {
             None
@@ -419,7 +447,7 @@ impl OverlayPaint {
             assistive_navigation: super::ASSISTIVE_NAVIGATION.get(),
             hairline: theme.border,
             effective_width: Some(state.sidebar_visual_width().into()),
-            overlay_frame: state.sidebar_peeking().then(|| theme.frame_paint()),
+            overlay_frame: state.sidebar_peeking().then(|| peek_sidebar_frame(theme)),
             saved_collapsed: state.saved_section_collapsed,
             sealed: state.seal.refuses_durable(),
             page_takes: page_drop.as_ref().map(|model| model.takes.clone()).unwrap_or_default(),
@@ -3166,7 +3194,9 @@ mod tests {
         s.sidebar_peek = true;
         let peeked = OverlayPaint::capture(&s, &theme, &facts);
         assert_eq!(peeked.sidebar, Some(SidebarModel::capture(&s)), "a peeked sidebar paints the open sidebar's surface");
-        assert_eq!(peeked.sidebar_extras.overlay_frame, Some(theme.frame_paint()), "the peek carries the sidebar material");
+        assert_eq!(peeked.sidebar_extras.overlay_frame, Some(peek_sidebar_frame(&theme)), "the peek carries the sidebar material");
+        assert!(peeked.sidebar_extras.overlay_frame.as_ref().is_some_and(|frame| frame.stops.iter().all(|(_, color)| color.a >= 0.999)), "the peek surface is opaque over the page");
+        assert!(peeked.sidebar_extras.sidebar_bar.is_none(), "a top-bar window does not also paint a sidebar URL bar");
         assert_eq!(peeked.sidebar_extras.effective_width, Some(s.sidebar_width.into()), "the peek shows the whole sidebar");
         assert_eq!(peeked.peek_page_top, Some(crate::state::EDGE_PADDING + crate::state::TOP_BAR_HEIGHT), "the page corner sits at the page's own top");
         assert_eq!(s.page_rect(), closed_page, "peek never resizes the closed page");
