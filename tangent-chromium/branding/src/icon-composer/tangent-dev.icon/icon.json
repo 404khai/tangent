@@ -6,18 +6,7 @@
   ],
   "groups": [
     {
-      "layers": [
-        {
-          "glass": true,
-          "image-name": "3-gear.svg",
-          "name": "3-gear"
-        },
-        {
-          "glass": true,
-          "image-name": "2-mark.svg",
-          "name": "2-mark"
-        }
-      ],
+      "layers": [],
       "lighting": "individual",
       "shadow": {
         "kind": "neutral",
@@ -34,7 +23,7 @@
         {
           "blend-mode": "normal",
           "glass": false,
-          "image-name": "0-blueprint.svg",
+          "image-name": "0-blueprint.png",
           "name": "0-blueprint",
           "opacity": 1
         }
