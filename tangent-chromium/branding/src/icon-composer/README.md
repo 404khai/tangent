@@ -13,6 +13,12 @@ the red sunset painting (`nightly/0-sunset.png`) and gold crescent
 and `AppIcon` catalog name. Regenerate
 both pairs after changing a shared layer.
 
+`tangent-dev.icon` is the Dev build's icon, compiled by
+`./scripts/make-icons.py --dev` into `theme/tangent-dev/mac/`. It has the same
+cream T and material settings, with an amber gear in place of the dot, over a
+blueprint-blue field (`Assets/0-blueprint.svg`) of fine grid lines and
+construction circles. The layer order is `0-blueprint`, `2-mark`, `3-gear`.
+
 `../app.png` is a flat 1024 render of the same document, inset to 896, and is
 the source for every non-macOS slot. Regenerate it after changing the document:
 

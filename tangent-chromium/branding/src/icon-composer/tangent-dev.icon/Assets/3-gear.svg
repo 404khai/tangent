@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="amber" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#FFCB4A"/>
+      <stop offset="0.5" stop-color="#F8B02A"/>
+      <stop offset="1" stop-color="#EE9A0C"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#amber)" fill-rule="evenodd" stroke="url(#amber)" stroke-width="15" stroke-linejoin="round" stroke-linecap="round" d="M 493.64 694.15 L 495.68 669.22 L 528.32 669.22 L 530.36 694.15 L 535.68 696.36 L 554.75 680.16 L 577.84 703.25 L 561.64 722.32 L 563.85 727.64 L 588.78 729.68 L 588.78 762.32 L 563.85 764.36 L 561.64 769.68 L 577.84 788.75 L 554.75 811.84 L 535.68 795.64 L 530.36 797.85 L 528.32 822.78 L 495.68 822.78 L 493.64 797.85 L 488.32 795.64 L 469.25 811.84 L 446.16 788.75 L 462.36 769.68 L 460.15 764.36 L 435.22 762.32 L 435.22 729.68 L 460.15 727.64 L 462.36 722.32 L 446.16 703.25 L 469.25 680.16 L 488.32 696.36 Z M 551.50 746.00 A 39.5 39.5 0 1 0 472.50 746.00 A 39.5 39.5 0 1 0 551.50 746.00 Z"/>
+</svg>

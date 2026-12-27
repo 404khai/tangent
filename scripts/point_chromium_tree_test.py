@@ -34,6 +34,9 @@ BRANDING = {
     "branding/theme/tangent/BRANDING": "b",
     "branding/theme/default_100_percent/tangent/product_logo_32.png": "p",
     "branding/theme/default_200_percent/tangent/product_logo_32.png": "p",
+    "branding/theme/tangent-dev/mac/app.icns": "d",
+    "branding/theme/default_100_percent/tangent-dev/product_logo_32.png": "p",
+    "branding/theme/default_200_percent/tangent-dev/product_logo_32.png": "p",
     "branding/vector_icons/tangent/product.icon": "i",
 }
 
