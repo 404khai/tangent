@@ -4543,6 +4543,29 @@ mod space_draft_layout_tests {
     }
 
     #[test]
+    fn a_peek_slide_and_resize_keep_the_page_and_both_bar_layouts_fixed() {
+        for sidebar_url_bar in [false, true] {
+            let mut state = WindowState::new(1280.0, 800.0, std::ptr::null_mut(), None, None);
+            state.sidebar_width = px(263.0);
+            state.sidebar_url_bar = sidebar_url_bar;
+            state.sidebar_collapsed = true;
+            let closed = state.page_rect();
+            assert_eq!(closed.1, if sidebar_url_bar { EDGE_PADDING as i32 } else { (EDGE_PADDING + TOP_BAR_HEIGHT) as i32 });
+            state.sidebar_peek = true;
+            state.sidebar_peek_transition = true;
+            state.sidebar_transition_width = Some(px(130.0));
+            assert_eq!(state.effective_sidebar_width(), px(COLLAPSED_SIDEBAR_EDGE));
+            assert_eq!(state.sidebar_visual_width(), px(130.0));
+            assert_eq!(state.page_rect(), closed);
+            state.sidebar_width = px(320.0);
+            assert_eq!(state.page_rect(), closed, "a width change while peeked never moves the page");
+            state.sidebar_transition_width = Some(px(320.0));
+            assert_eq!(state.sidebar_visual_width(), px(320.0));
+            assert_eq!(state.page_rect(), closed);
+        }
+    }
+
+    #[test]
     fn visible_lease_preserves_collapsed_peek_and_fullscreen_exactly() {
         for (collapsed, peek, fullscreen) in [
             (true, false, false),

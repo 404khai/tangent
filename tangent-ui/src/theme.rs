@@ -1370,6 +1370,30 @@ impl Theme {
         hsla(0.0, 0.0, 1.0, if dark { 0.05 } else { 0.10 })
     }
 
+    /// Elevation for the peeked sidebar over the page card: a soft shadow
+    /// behind its right edge and a tight contact shadow that seats the
+    /// boundary, matching the floating panel's material without lifting it
+    /// away from the window edge.
+    pub fn peek_sidebar_shadow(&self) -> Vec<BoxShadow> {
+        let dark = self.appearance.is_dark();
+        vec![
+            BoxShadow {
+                color: black().alpha(if dark { 0.28 } else { 0.12 }),
+                offset: point(px(6.0), px(2.0)),
+                blur_radius: px(20.0),
+                spread_radius: px(-3.0),
+                inset: false,
+            },
+            BoxShadow {
+                color: black().alpha(if dark { 0.14 } else { 0.06 }),
+                offset: point(px(1.0), Pixels::default()),
+                blur_radius: px(4.0),
+                spread_radius: Pixels::default(),
+                inset: false,
+            },
+        ]
+    }
+
     /// Elevation for floating panels (command palette, menus): a soft key
     /// shadow for height and a tight contact shadow that seats the edge.
     pub fn panel_shadow(&self) -> Vec<BoxShadow> {

@@ -36,39 +36,113 @@ use super::{DispatchGuard, HostBridge, StripScrim};
 use crate::state::{EDGE_PADDING, ISLAND_RADIUS, WindowState};
 use crate::theme::Theme;
 
-/// The page corner revealed beside a peeking sidebar: the frame-colored cutout
-/// around a rounded page corner at `left`, either the top or the bottom.
+/// The page's outer corner radius, cut into the peek panel's right edge.
+const PEEK_CORNER_STEPS: usize = 16;
+
+const PEEK_PANEL: &str = "peek-panel";
+const PEEK_PANEL_FILL: &str = "peek-panel-fill";
+const PEEK_PANEL_SHADOW: &str = "peek-panel-shadow";
+const PEEK_CORNER_TOP: &str = "peek-corner-top";
+const PEEK_CORNER_BOTTOM: &str = "peek-corner-bottom";
+
+/// The full-window frame fill at window origin `(left, top)`.
+///
+/// A frame paint is resolved against its element's box. The peek panel gets
+/// this window-sized child clipped to the panel's shape, so its gradient
+/// samples the same window coordinates as the underlay frame instead of
+/// restarting at the panel edge.
+fn peek_window_fill(
+    left: f32,
+    top: f32,
+    window_width: f32,
+    window_height: f32,
+    frame: &crate::theme::FramePaint,
+) -> El {
+    el()
+        .left(left)
+        .top(top)
+        .width(window_width)
+        .height(window_height)
+        .fill(super::secant_host::frame_fill(frame))
+        .grain(frame.grain)
+        .decorative()
+        .pass_through()
+}
+
+/// The peeked sidebar's opaque outer box, clipped to `width` over the page.
+fn peek_panel(width: f32, window_width: f32, window_height: f32, frame: &crate::theme::FramePaint) -> El {
+    stack()
+        .key(PEEK_PANEL)
+        .left(0.0)
+        .top(0.0)
+        .width(width)
+        .height(window_height)
+        .clip()
+        .decorative()
+        .pass_through()
+        .child(peek_window_fill(0.0, 0.0, window_width, window_height, frame).key(PEEK_PANEL_FILL))
+}
+
+/// The soft shadow cast by the peeked sidebar's right edge onto the page.
+fn peek_panel_shadow(width: f32, window_height: f32, shadows: &[crate::ui_types::BoxShadow]) -> El {
+    let shadows = shadows.iter().map(|shadow| {
+        Shadow::drop(f32::from(shadow.offset.y), f32::from(shadow.blur_radius) * 2.0)
+            .x(f32::from(shadow.offset.x))
+            .spread(f32::from(shadow.spread_radius))
+            .paint(paint(shadow.color))
+            .falloff(Falloff::Gpui)
+            .show_under()
+    });
+    el()
+        .key(PEEK_PANEL_SHADOW)
+        .left(0.0)
+        .top(0.0)
+        .size(width, window_height)
+        .fill(Paint::Clear)
+        .shadows(shadows)
+        .decorative()
+        .pass_through()
+}
+
+/// A concave corner cut into the peek panel's right edge at window `y`: the
+/// frame-coloured area beyond the browsing box's rounded corner. Each bar is
+/// clipped from the same window-sized frame fill, so its colour matches the
+/// panel at the same window coordinate.
 fn peek_page_corner(
     left: f32,
-    top: Option<f32>,
-    bottom: Option<f32>,
+    y: f32,
     radius: f32,
-    color: crate::ui_types::Hsla,
     flipped: bool,
+    key: &'static str,
+    window_width: f32,
+    window_height: f32,
+    frame: &crate::theme::FramePaint,
 ) -> El {
     let r = radius.max(1.0);
-    let steps = 16usize;
-    let paint = Paint::hsla(color.h, color.s, color.l, 1.0);
-    let mut corner = stack().size(r, r);
-    for i in 0..steps {
-        let t = i as f32 / steps as f32;
-        let y0 = t * r;
-        let y1 = (i + 1) as f32 / steps as f32 * r;
+    let mut corner = stack().key(key).left(left).top(y).size(r, r).decorative().pass_through();
+    for i in 0..PEEK_CORNER_STEPS {
+        let t0 = i as f32 / PEEK_CORNER_STEPS as f32;
+        let t1 = (i + 1) as f32 / PEEK_CORNER_STEPS as f32;
+        let y0 = t0 * r;
+        let y1 = t1 * r;
         let ym = (y0 + y1) * 0.5;
         let width = if flipped {
             r - (r * r - ym * ym).max(0.0).sqrt()
         } else {
             r - (r * r - (r - ym) * (r - ym)).max(0.0).sqrt()
         };
-        corner = corner.child(el().left(0.0).top(y0).width(width).height(y1 - y0).fill(paint).pass_through().decorative());
+        let bar = stack()
+            .left(0.0)
+            .top(y0)
+            .width(width)
+            .height(y1 - y0)
+            .clip()
+            .decorative()
+            .pass_through()
+            .child(peek_window_fill(-left, -(y + y0), window_width, window_height, frame));
+        corner = corner.child(bar);
     }
-    if let Some(top) = top {
-        corner.left(left).top(top)
-    } else if let Some(bottom) = bottom {
-        corner.left(left).bottom(bottom)
-    } else {
-        corner
-    }
+    corner
 }
 
 /// Everything the overlay paints, derived from the window's state and the
@@ -145,9 +219,6 @@ pub(crate) struct OverlayPaint {
     pub peek: Option<super::secant_peek::PeekModel>,
     /// A Peek is attached: its keys are live, card shown or not.
     pub peek_attached: bool,
-    /// The top of the page card while the sidebar peeks, so the page-corner
-    /// cutout lands on the real page edge.
-    pub peek_page_top: Option<f32>,
     pub agent: AgentOverlayPaint,
     /// The kit theme the chrome wears: the frame's resolved theme (a draft, a
     /// swipe's blend and a slide included).
@@ -446,6 +517,7 @@ impl OverlayPaint {
             hairline: theme.border,
             effective_width: Some(state.sidebar_visual_width().into()),
             overlay_frame: state.sidebar_peeking().then(|| peek_sidebar_frame(theme)),
+            overlay_shadow: state.sidebar_peeking().then(|| theme.peek_sidebar_shadow()),
             saved_collapsed: state.saved_section_collapsed,
             sealed: state.seal.refuses_durable(),
             page_takes: page_drop.as_ref().map(|model| model.takes.clone()).unwrap_or_default(),
@@ -467,7 +539,6 @@ impl OverlayPaint {
         let prompts = (!state.fullscreen).then(|| super::secant_surfaces::PromptsModel::capture(state, &facts.prompts));
         let peek = facts.peek.as_ref().and_then(|frame| super::secant_peek::PeekModel::capture(state, theme, frame));
         let peek_attached = state.peek.is_some();
-        let peek_page_top = state.sidebar_peeking().then(|| crate::state::EDGE_PADDING + if has_top_bar { crate::state::TOP_BAR_HEIGHT } else { 0.0 });
         let webkit_active = state.page_engine == crate::state::PageEngine::WebKit && !state.empty_state;
         let about = (!state.fullscreen && state.about_open).then(|| super::secant_about::AboutModel::capture(state));
         let settings = settings_pane.map(|_| super::secant_settings::SettingsModel::capture(state));
@@ -486,7 +557,7 @@ impl OverlayPaint {
         let site_menu_from_lock = state.site_menu_from_lock;
         let download_notice = state.download_arrival.filter(|a| a.after_hold)
             .map(|_| super::surfaces::card_column(crate::surfaces::Pane::Leading, &state.page_layout()));
-        Self { checking_mail: facts.checking_mail && !state.fullscreen, download_notice, recent: state.tray_downloads(), arrival: state.download_arrival, saved_revision: state.saved_revision, sidebar, drawn_page, top_bar, prompts, command_bar, site_menu, back_history: state.back_history.menu.clone(), translation: state.translation_panel.as_ref().filter(|p| p.visible).map(|p| p.model.clone()), landing, remote_active, onboarding, draft, library, history, reading_list, overview, extension_popup, extension_side_panel, dividers, split_divider, page_drop, edge, sidebar_extras, rebind, profile_sheet, icon_picker, theme_picker, width: state.width as f32, height: state.height as f32, sidebar_resizing: state.sidebar_resizing, split_dragging: state.split_drag.is_some(), scrim, peek, peek_attached, peek_page_top, agent, theme: Some(theme_spec(theme)), backdrop: Some(composite_band_for_lightness(theme, theme.backdrop_lightness)), backdrop_under: Some(backdrop_under_color(theme)), webkit_active, about, saved_data, settings, extensions, dev, surfaces_gallery, frameless_loading, site_menu_from_lock }
+        Self { checking_mail: facts.checking_mail && !state.fullscreen, download_notice, recent: state.tray_downloads(), arrival: state.download_arrival, saved_revision: state.saved_revision, sidebar, drawn_page, top_bar, prompts, command_bar, site_menu, back_history: state.back_history.menu.clone(), translation: state.translation_panel.as_ref().filter(|p| p.visible).map(|p| p.model.clone()), landing, remote_active, onboarding, draft, library, history, reading_list, overview, extension_popup, extension_side_panel, dividers, split_divider, page_drop, edge, sidebar_extras, rebind, profile_sheet, icon_picker, theme_picker, width: state.width as f32, height: state.height as f32, sidebar_resizing: state.sidebar_resizing, split_dragging: state.split_drag.is_some(), scrim, peek, peek_attached, agent, theme: Some(theme_spec(theme)), backdrop: Some(composite_band_for_lightness(theme, theme.backdrop_lightness)), backdrop_under: Some(backdrop_under_color(theme)), webkit_active, about, saved_data, settings, extensions, dev, surfaces_gallery, frameless_loading, site_menu_from_lock }
     }
 }
 
@@ -714,17 +785,28 @@ pub(crate) fn element(cx: &mut Cx, overlay: &OverlayPaint) -> El {
             );
         }
         if let Some(model) = &overlay.sidebar {
+            if let (Some(width), Some(frame)) = (overlay.sidebar_extras.effective_width, overlay.sidebar_extras.overlay_frame.as_ref()) {
+                if let Some(shadow) = overlay.sidebar_extras.overlay_shadow.as_deref() {
+                    root = root.child(peek_panel_shadow(width, overlay.height, shadow));
+                }
+                root = root
+                    .child(peek_panel(width, overlay.width, overlay.height, frame))
+                    .child(peek_page_corner(width, EDGE_PADDING, ISLAND_RADIUS, false, PEEK_CORNER_TOP, overlay.width, overlay.height, frame))
+                    .child(peek_page_corner(
+                        width,
+                        overlay.height - EDGE_PADDING - ISLAND_RADIUS,
+                        ISLAND_RADIUS,
+                        true,
+                        PEEK_CORNER_BOTTOM,
+                        overlay.width,
+                        overlay.height,
+                        frame,
+                    ));
+            }
             let facts = (Through(host.clone()), model.clone(), overlay.draft.clone(), overlay.library.clone(), overlay.reading_list.clone(), overlay.sidebar_extras.clone());
             root = root.child(cx.memo(SIDEBAR_VIEW, facts, |cx, (host, model, draft, library, reading, extras)| {
                 secant_sidebar::element(cx, model, &host.0, draft.as_ref(), library.as_ref(), reading.as_ref(), extras)
             }));
-            if let (Some(width), Some(frame), Some(page_top)) = (overlay.sidebar_extras.effective_width, overlay.sidebar_extras.overlay_frame.as_ref(), overlay.peek_page_top)
-                && let (Some((_, top_color)), Some((_, bottom_color))) = (frame.stops.first(), frame.stops.last())
-            {
-                root = root
-                    .child(peek_page_corner(width, Some(page_top), None, ISLAND_RADIUS, *top_color, false))
-                    .child(peek_page_corner(width, None, Some(EDGE_PADDING), ISLAND_RADIUS, *bottom_color, true));
-            }
         }
         // Tangent's own tab pages (`tangent://settings`, `tangent://surfaces`)
         // occupy the page island at page z-order: beside the live sidebar and
@@ -2717,7 +2799,6 @@ mod tests {
             scrim: super::super::peek_strip_scrim(&theme, s.effective_sidebar_width().into(), s.width as f32, s.peek_recede),
             peek: None,
             peek_attached: false,
-            peek_page_top: None,
             agent: AgentOverlayPaint::new(&s, &theme, Some(&driven())),
             theme: None,
             backdrop: None,
@@ -3202,15 +3283,75 @@ mod tests {
         assert_eq!(peeked.sidebar, Some(SidebarModel::capture(&s)), "a peeked sidebar paints the open sidebar's surface");
         assert_eq!(peeked.sidebar_extras.overlay_frame, Some(peek_sidebar_frame(&theme)), "the peek carries the sidebar material");
         assert!(peeked.sidebar_extras.overlay_frame.as_ref().is_some_and(|frame| frame.stops.iter().all(|(_, color)| color.a >= 0.999)), "the peek surface is opaque over the page");
+        assert_eq!(peeked.sidebar_extras.overlay_shadow, Some(theme.peek_sidebar_shadow()), "the peek's right edge casts a shadow");
         assert!(peeked.sidebar_extras.sidebar_bar.is_none(), "a top-bar window does not also paint a sidebar URL bar");
         assert_eq!(peeked.sidebar_extras.effective_width, Some(s.sidebar_width.into()), "the peek shows the whole sidebar");
-        assert_eq!(peeked.peek_page_top, Some(crate::state::EDGE_PADDING + crate::state::TOP_BAR_HEIGHT), "the page corner sits at the page's own top");
         assert_eq!(s.page_rect(), closed_page, "peek never resizes the closed page");
         s.sidebar_peek = false;
         s.sidebar_collapsed = false;
         s.fullscreen = true;
         let fullscreen = OverlayPaint::capture(&s, &theme, &facts);
         assert_eq!((fullscreen.scrim, fullscreen.sidebar, fullscreen.top_bar), (None, None, None), "fullscreen paints no chrome");
+    }
+
+    #[test]
+    fn the_peek_panel_is_window_aligned_and_cornered_at_the_page_edges() {
+        let theme = Theme::default_dark();
+        let frame = peek_sidebar_frame(&theme);
+        let (window_width, window_height, width) = (1280.0, 800.0, 240.0);
+        let mut ui = Ui::new(ThemeSpec { seed: Seed::new(0.26, 0.7, 265.0), appearance: Appearance::Dark }, move |_| {
+            stack()
+                .fill_width()
+                .fill_height()
+                .child(peek_panel(width, window_width, window_height, &frame))
+                .child(peek_page_corner(width, EDGE_PADDING, ISLAND_RADIUS, false, PEEK_CORNER_TOP, window_width, window_height, &frame))
+                .child(peek_page_corner(
+                    width,
+                    window_height - EDGE_PADDING - ISLAND_RADIUS,
+                    ISLAND_RADIUS,
+                    true,
+                    PEEK_CORNER_BOTTOM,
+                    window_width,
+                    window_height,
+                    &frame,
+                ))
+        });
+        host_frame(&mut ui, window_width as f64, window_height as f64, 1.0);
+        assert_eq!(ui.rect_of_key(PEEK_PANEL), Some([0.0, 0.0, width, window_height]), "the outer box is clipped to the sidebar width");
+        assert_eq!(ui.rect_of_key(PEEK_PANEL_FILL), Some([0.0, 0.0, window_width, window_height]), "its gradient is the full-window fill, aligned to window coordinates");
+        assert_eq!(ui.rect_of_key(PEEK_CORNER_TOP), Some([width, EDGE_PADDING, ISLAND_RADIUS, ISLAND_RADIUS]), "the top cutout follows the browsing box's outer top");
+        assert_eq!(
+            ui.rect_of_key(PEEK_CORNER_BOTTOM),
+            Some([width, window_height - EDGE_PADDING - ISLAND_RADIUS, ISLAND_RADIUS, ISLAND_RADIUS]),
+            "the bottom cutout follows the browsing box's outer bottom"
+        );
+    }
+
+    #[test]
+    fn reduce_motion_lands_the_peek_without_an_animation_or_a_page_move() {
+        use crate::ui_types::px;
+        let (mut frame, state) = super::super::test_frame::mount(|state| {
+            state.sidebar_width = px(263.0);
+            state.sidebar_collapsed = true;
+        });
+        let closed = state.borrow().page_rect();
+        frame.set_sidebar_peek(true);
+        {
+            let state = state.borrow();
+            assert!(state.sidebar_transition_width.is_some(), "the ordinary peek slides");
+            assert_eq!(state.effective_sidebar_width(), px(crate::state::COLLAPSED_SIDEBAR_EDGE));
+            assert_eq!(state.page_rect(), closed, "the slide never moves the page");
+        }
+        super::super::anim::set_reduce_motion(true);
+        frame.set_sidebar_peek(false);
+        {
+            let state = state.borrow();
+            assert!(!state.sidebar_peek, "the reduced-motion retract lands at once");
+            assert!(state.sidebar_transition_width.is_none(), "no slide runs");
+            assert_eq!(state.sidebar_visual_width(), px(crate::state::COLLAPSED_SIDEBAR_EDGE));
+            assert_eq!(state.page_rect(), closed);
+        }
+        super::super::anim::set_reduce_motion(false);
     }
 
     thread_local! {
