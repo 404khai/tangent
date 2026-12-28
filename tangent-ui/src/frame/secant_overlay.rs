@@ -46,31 +46,29 @@ fn peek_page_corner(
     color: crate::ui_types::Hsla,
     flipped: bool,
 ) -> El {
-    use secant::vector::{Icon, Path};
     let r = radius.max(1.0);
-    let mut path = Path::new();
-    let steps = 12usize;
-    if flipped {
-        path = path.move_to(0.0, r).line_to(r, r);
-        for i in 0..=steps {
-            let a = (90.0 + 90.0 * i as f32 / steps as f32).to_radians();
-            path = path.line_to(r + r * a.cos(), r * a.sin());
-        }
-    } else {
-        path = path.move_to(0.0, 0.0).line_to(r, 0.0);
-        for i in 0..=steps {
-            let a = (-90.0 - 90.0 * i as f32 / steps as f32).to_radians();
-            path = path.line_to(r + r * a.cos(), r + r * a.sin());
-        }
+    let steps = 16usize;
+    let paint = Paint::hsla(color.h, color.s, color.l, 1.0);
+    let mut corner = stack().size(r, r);
+    for i in 0..steps {
+        let t = i as f32 / steps as f32;
+        let y0 = t * r;
+        let y1 = (i + 1) as f32 / steps as f32 * r;
+        let ym = (y0 + y1) * 0.5;
+        let width = if flipped {
+            r - (r * r - ym * ym).max(0.0).sqrt()
+        } else {
+            r - (r * r - (r - ym) * (r - ym)).max(0.0).sqrt()
+        };
+        corner = corner.child(el().left(0.0).top(y0).width(width).height(y1 - y0).fill(paint).pass_through().decorative());
     }
-    let marker = Icon::new([0.0, 0.0, r, r], vec![path.close().fill()]);
-    let mut el = icon(&marker).size(r, r).ink(Paint::hsla(color.h, color.s, color.l, 1.0)).decorative();
     if let Some(top) = top {
-        el = el.left(left).top(top);
+        corner.left(left).top(top)
     } else if let Some(bottom) = bottom {
-        el = el.left(left).bottom(bottom);
+        corner.left(left).bottom(bottom)
+    } else {
+        corner
     }
-    el
 }
 
 /// Everything the overlay paints, derived from the window's state and the
@@ -1159,6 +1157,8 @@ pub(crate) struct OverlayRoot {
     theme_picker_open: bool,
     /// A Peek is attached: Escape, Cmd-W and Cmd-O may be its.
     peek_attached: bool,
+    /// A peeked sidebar is on screen and claims its rect for input.
+    sidebar_claim: bool,
     /// A swipe holds the sheet.
     swiping: bool,
     /// The space whose column takes input (`Some(None)`: the draft's).
@@ -1243,7 +1243,7 @@ impl OverlayRoot {
         ui.set_reduced_motion(super::anim::reduce_motion());
         // Copy and paste in every field are the system's.
         ui.set_clipboard(super::pasteboard::SystemPasteboard);
-        Self { ui, size: (0.0, 0.0), touched: false, zones: None, sidebar: None, theme: None, backdrop: None, backdrop_under: None, sidebar_width: None, opening: None, focused_opening: None, glass: None, claims: None, prompt_cards: Vec::new(), find_focus: Vec::new(), find_focused: Vec::new(), card_field_focused: false, site_button_x: None, lock_button_x: None, landing_fresh: None, settings_visit: None, settings_row: None, filter_lists: None, import_open: None, landing_focused_for: 0, landing_field_focused: false, draft_generation: None, draft_focused_for: 0, draft_profile_row: None, draft_menu_open: false, draft_menu_radius: 0.0, library_fresh: None, library_focused_for: 0, history_opened: None, history_focused_for: 0, chrome_keyboard: false, page_keyboard: false, page_started: None, page_place: None, page_resume: None, half_pressed: None, popup: None, popup_radius: 0.0, popup_panel_radius: 0.0, divider_keys: Vec::new(), overview_shown: false, overview_keys: false, overview_pressed: false, edge: None, split_rows: Vec::new(), rename: None, rename_serial: 0, rename_focused_for: 0, profile_sheet: None, profile_sheet_focused_for: 0, icon_picker_reset: None, icon_picker_focused_for: 0, theme_picker_radius: 0.0, theme_picker_open: false, peek_attached: false, swiping: false, live_space: None, page: None, page_shown: None, webkit_active: false, frost_fallback: false, focus_seen: None, key_fonts: false, composing: None }
+        Self { ui, size: (0.0, 0.0), touched: false, zones: None, sidebar: None, theme: None, backdrop: None, backdrop_under: None, sidebar_width: None, opening: None, focused_opening: None, glass: None, claims: None, prompt_cards: Vec::new(), find_focus: Vec::new(), find_focused: Vec::new(), card_field_focused: false, site_button_x: None, lock_button_x: None, landing_fresh: None, settings_visit: None, settings_row: None, filter_lists: None, import_open: None, landing_focused_for: 0, landing_field_focused: false, draft_generation: None, draft_focused_for: 0, draft_profile_row: None, draft_menu_open: false, draft_menu_radius: 0.0, library_fresh: None, library_focused_for: 0, history_opened: None, history_focused_for: 0, chrome_keyboard: false, page_keyboard: false, page_started: None, page_place: None, page_resume: None, half_pressed: None, popup: None, popup_radius: 0.0, popup_panel_radius: 0.0, divider_keys: Vec::new(), overview_shown: false, overview_keys: false, overview_pressed: false, edge: None, split_rows: Vec::new(), rename: None, rename_serial: 0, rename_focused_for: 0, profile_sheet: None, profile_sheet_focused_for: 0, icon_picker_reset: None, icon_picker_focused_for: 0, theme_picker_radius: 0.0, theme_picker_open: false, peek_attached: false, sidebar_claim: false, swiping: false, live_space: None, page: None, page_shown: None, webkit_active: false, frost_fallback: false, focus_seen: None, key_fonts: false, composing: None }
     }
 
     /// Follow the one Reduce Motion mirror. Whether it changed: what shows
@@ -1332,7 +1332,12 @@ impl OverlayRoot {
             .into_iter()
             .filter_map(|key| self.ui.rect_of_key(key))
             .filter(|[_, _, w, h]| *w > 0.0 && *h > 0.0);
-            let rects = self.divider_keys.iter().chain(&self.prompt_cards).filter_map(|key| self.ui.rect_of_key(key)).chain(stage).chain(menus).chain(panels).collect();
+            let peek_sidebar = self
+                .sidebar_claim
+                .then(|| self.ui.rect_of_key(probe_keys::SIDEBAR))
+                .flatten()
+                .filter(|[_, _, w, h]| *w > 0.0 && *h > 0.0);
+            let rects = self.divider_keys.iter().chain(&self.prompt_cards).filter_map(|key| self.ui.rect_of_key(key)).chain(stage).chain(menus).chain(peek_sidebar).chain(panels).collect();
             super::surfaces::publish_claims(cell, bridge, rects);
         }
     }
@@ -1804,6 +1809,7 @@ impl OverlayRoot {
         }
         self.overview_shown = paint_spec.overview.is_some();
         self.peek_attached = paint_spec.peek_attached;
+        self.sidebar_claim = paint_spec.sidebar_extras.overlay_frame.is_some();
         self.swiping = paint_spec.sidebar_extras.sheet.as_ref().is_some_and(|sheet| sheet.swiping);
         self.overview_keys = paint_spec.overview.as_ref().is_some_and(|overview| overview.takes_keys) && paint_spec.command_bar.is_none();
         self.prompt_cards = paint_spec.prompts.as_ref().map(|prompts| prompts.keys()).unwrap_or_default();
