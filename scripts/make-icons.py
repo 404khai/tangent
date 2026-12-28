@@ -280,21 +280,16 @@ DEV_ICON_COMPOSER = BRANDING / "src" / "icon-composer" / "tangent-dev.icon"
 
 
 def add_nightly_layers(document: Path) -> None:
-    """Keep Tangent's letterform and materials, swap in Nightly's sky and moon."""
+    """Swap the reference face for Nightly's red sky and crescent."""
     path = document / "icon.json"
     icon = json.loads(path.read_text())
-    foreground, background = icon["groups"]
-    dot, mark = foreground["layers"]
-    (sky,) = background["layers"]
-    if [layer["image-name"] for layer in (dot, mark, sky)] != [
-        "3-dot.svg", "2-mark.svg", "0-sky.png"
-    ]:
+    (background,) = [group for group in icon["groups"] if group["layers"]]
+    (face,) = background["layers"]
+    if face["image-name"] != "0-face.png":
         fail("the Tangent layers changed, review the Nightly composition")
-    assets = document / "Assets"
-    for layer, name in ((sky, "0-sunset.png"), (dot, "3-moon.svg")):
-        shutil.copyfile(ICON_COMPOSER.parent / "nightly" / name, assets / name)
-        (assets / layer["image-name"]).unlink()
-        layer.update({"name": Path(name).stem, "image-name": name})
+    shutil.copyfile(ICON_COMPOSER.parent / "nightly" / "0-face.png",
+                    document / "Assets" / "0-face.png")
+    face.update({"name": "0-face", "image-name": "0-face.png"})
     path.write_text(json.dumps(icon, indent=2))
 
 
