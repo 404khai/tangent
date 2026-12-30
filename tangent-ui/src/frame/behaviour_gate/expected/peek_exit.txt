@@ -41,14 +41,14 @@ mount
   names Button "New Space"
   focus Window
 step 0: host: sidebar collapsed and peeked
+  event {"type":"sidebar_peek","width":200}
   claims 1
-  zone covers Button "Reload": zone [116.0, 0.0, 78.0, 42.0], control [106.0, 12.0, 28.0, 28.0]
   model - sidebar width 200
   model + sidebar width 200 collapsed peek
 step 1: hover over the peeked sidebar (100, 300)
-  zone covers Button "Reload": zone [116.0, 0.0, 78.0, 42.0], control [106.0, 12.0, 28.0, 28.0]
 step 2: pointer exits to the page
   took exit false
+  event {"type":"sidebar_peek","width":0}
   claims 0
   model - sidebar width 200 collapsed peek
   model + sidebar width 200 collapsed
