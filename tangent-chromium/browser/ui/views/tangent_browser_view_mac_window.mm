@@ -56,8 +56,6 @@
 
 @end
 
-namespace {
-
 // Resets AppKit's auto-revealing full-screen titlebar the instant it changes
 // alpha, so the system strip never flashes over Tangent's own chrome.
 @interface TangentFullscreenTitlebarHider : NSObject
@@ -88,6 +86,8 @@ namespace {
 }
 
 @end
+
+namespace {
 
 TangentFullscreenTitlebarHider* FullscreenTitlebarHider() {
   static TangentFullscreenTitlebarHider* hider =
