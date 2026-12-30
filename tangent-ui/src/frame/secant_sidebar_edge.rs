@@ -67,6 +67,10 @@ impl EdgeModel {
             None
         } else if !self.peek {
             (x < PEEK_ZONE).then_some(true)
+        } else if self.handle {
+            // The visible resize handle lives on the right edge: let the
+            // pointer reach it instead of retracting before it can press.
+            (x >= self.real_width).then_some(false)
         } else {
             (x >= self.real_width - RETRACT_INSET).then_some(false)
         }

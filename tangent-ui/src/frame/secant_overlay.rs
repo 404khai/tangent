@@ -3215,7 +3215,9 @@ mod tests {
             state.sidebar_peek = true;
         });
         let page = state.borrow().page_rect();
-        assert!(crate::frame::secant_sidebar_edge::EdgeModel::capture(&state.borrow()).handle, "the peek exposes the resize handle");
+        let edge = crate::frame::secant_sidebar_edge::EdgeModel::capture(&state.borrow());
+        assert!(edge.handle, "the peek exposes the resize handle");
+        assert_eq!(edge.peek_wanted(260.0), None, "reaching the handle does not retract the peek");
         frame.begin_sidebar_resize(263.0);
         frame.update_sidebar_resize(px(310.0));
         frame.end_sidebar_resize();

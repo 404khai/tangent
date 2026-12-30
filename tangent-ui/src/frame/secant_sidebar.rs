@@ -777,6 +777,7 @@ impl Host {
                 1 if left => self.request(RootRequest::SidebarResize(SidebarResize::End)),
                 _ => {}
             }
+            return;
         }
         let Some(edge) = edge else { return };
         match kind {
