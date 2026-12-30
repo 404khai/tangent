@@ -666,25 +666,21 @@ NSHashTable<NSWindow*>* FullscreenTitlebarWindows() {
 
 NSTimer* g_fullscreen_titlebar_timer = nil;
 
-// Reveal AppKit's full-screen titlebar window without its chrome: the real
-// native traffic-light buttons stay visible over the sidebar, while the
-// window's material and titlebar background are hidden so no bar appears.
-void HideTitlebarBackgrounds(NSView* view);
-
-void KeepFullscreenTitlebarVisible(NSWindow* titlebar_window) {
+// AppKit's auto-revealing full-screen toolbar window is the system bar we do
+// not want: keep it transparent and click-through while the native content
+// cluster is ours.
+void SuppressFullscreenTitlebar(NSWindow* titlebar_window) {
   if (!titlebar_window) {
     return;
   }
-  [titlebar_window setAlphaValue:1.0];
-  [titlebar_window setOpaque:NO];
-  [titlebar_window setBackgroundColor:[NSColor clearColor]];
-  [titlebar_window setIgnoresMouseEvents:NO];
-  NSView* content_view = titlebar_window.contentView;
-  if (content_view) {
-    HideTitlebarBackgrounds(content_view);
-  }
+  [titlebar_window setAlphaValue:0.0];
+  [titlebar_window setIgnoresMouseEvents:YES];
   NSHashTable<NSWindow*>* windows = FullscreenTitlebarWindows();
   [windows addObject:titlebar_window];
+  [titlebar_window addObserver:FullscreenTitlebarHider()
+                    forKeyPath:@"alphaValue"
+                       options:NSKeyValueObservingOptionNew
+                       context:nil];
   if (!g_fullscreen_titlebar_timer) {
     g_fullscreen_titlebar_timer = [NSTimer
         timerWithTimeInterval:0.05
@@ -693,12 +689,11 @@ void KeepFullscreenTitlebarVisible(NSWindow* titlebar_window) {
                            (void)timer;
                            for (NSWindow* window in
                                 [FullscreenTitlebarWindows() allObjects]) {
-                             if (window.alphaValue != 1.0) {
-                               [window setAlphaValue:1.0];
+                             if (window.alphaValue != 0.0) {
+                               [window setAlphaValue:0.0];
                              }
-                             NSView* cv = window.contentView;
-                             if (cv) {
-                               HideTitlebarBackgrounds(cv);
+                             if (!window.ignoresMouseEvents) {
+                               [window setIgnoresMouseEvents:YES];
                              }
                            }
                          }];
@@ -713,40 +708,12 @@ void ReleaseFullscreenTitlebar(NSWindow* titlebar_window) {
   }
   NSHashTable<NSWindow*>* windows = FullscreenTitlebarWindows();
   [windows removeObject:titlebar_window];
+  [titlebar_window removeObserver:FullscreenTitlebarHider()
+                       forKeyPath:@"alphaValue"];
+  [titlebar_window setIgnoresMouseEvents:NO];
   if (!windows.count && g_fullscreen_titlebar_timer) {
     [g_fullscreen_titlebar_timer invalidate];
     g_fullscreen_titlebar_timer = nil;
-  }
-}
-
-void HideTitlebarBackgrounds(NSView* view) {
-  for (NSView* subview in [view.subviews copy]) {
-    NSString* class_name = NSStringFromClass([subview class]);
-    if ([class_name isEqualToString:@"NSTitlebarBackgroundView"] ||
-        [class_name containsString:@"Decoration"] ||
-        [class_name containsString:@"VisualEffect"]) {
-      [subview setHidden:YES];
-    } else {
-      HideTitlebarBackgrounds(subview);
-    }
-  }
-}
-
-void RevealFullscreenTitlebar(NSWindow* titlebar_window,
-                              NSButton* close_button) {
-  if (!titlebar_window) {
-    return;
-  }
-  KeepFullscreenTitlebarVisible(titlebar_window);
-  NSView* container = close_button.superview.superview;
-  if (container) {
-    NSView* bar = container.superview;
-    const CGFloat bar_height = NSHeight(container.frame);
-    const CGFloat target_top = 10.0;
-    const CGFloat target_y = bar.isFlipped
-        ? target_top
-        : NSHeight(bar.bounds) - target_top - bar_height;
-    [container setFrameOrigin:NSMakePoint(NSMinX(container.frame), target_y)];
   }
 }
 
@@ -810,32 +777,22 @@ void ApplyTrafficLightsClip(uintptr_t handle,
   const bool fullscreen =
       (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
   if (fullscreen) {
-    HideFullscreenTrafficLights(host_view);
-    NSView* container = close_button.superview.superview;
-    NSWindow* titlebar_window = container ? container.window : nil;
-    if (clip_right_x <= 0.0) {
-      for (NSButton* button in buttons) {
-        if (button.layer.mask) {
-          button.layer.mask = nil;
-        }
-        [button setHidden:YES];
-      }
-      return;
-    }
+    // Never let AppKit's bar appear; the sidebar owns the controls instead.
     for (NSButton* button in buttons) {
       if (button.layer.mask) {
         button.layer.mask = nil;
       }
-      [button setHidden:NO];
-      [button setAlphaValue:1.0];
+      [button setHidden:YES];
     }
-    PositionTrafficLights(window);
-    if (titlebar_window && titlebar_window != window) {
-      RevealFullscreenTitlebar(titlebar_window, close_button);
-      for (NSButton* button in buttons) {
-        [button setNeedsDisplay:YES];
-        [button display];
+    if (clip_right_x > 0.0) {
+      ShowFullscreenTrafficLights(host_view, window);
+      NSView* container = close_button.superview.superview;
+      NSWindow* titlebar_window = container ? container.window : nil;
+      if (titlebar_window && titlebar_window != window) {
+        SuppressFullscreenTitlebar(titlebar_window);
       }
+    } else {
+      HideFullscreenTrafficLights(host_view);
     }
     return;
   }
