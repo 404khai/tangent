@@ -2409,6 +2409,10 @@ pub(super) fn sidebar_edge_scripts() -> Vec<Script> {
             Hover(At::Point("the window's left edge", 4.0, 400.0)),
             Drag(At::Point("the peeked sidebar", 120.0, 640.0), At::Point("past the window", 1600.0, 640.0)),
         ]),
+        s("sidebar_collapsed_peek_click", collapsed, vec![
+            Hover(At::Point("the window's left edge", 4.0, 400.0)),
+            Click(At::Named(Role::Tab, "Gamma")),
+        ]),
     ]
 }
 
@@ -3043,7 +3047,7 @@ fn every_script_matches_its_expected_log() {
         }
     }
     assert!(failures.is_empty(), "{failures}");
-    assert_eq!(compared, 165, "every script ran");
+    assert_eq!(compared, 166, "every script ran");
 }
 
 /// Every expected log belongs to a script, so none can quietly stop running.
@@ -3367,6 +3371,7 @@ fn the_secant_sidebar_edge_matches_its_logs() {
         "sidebar_resize_collapsed",
         "sidebar_collapsed_peek",
         "sidebar_collapsed_peek_released_outside",
+        "sidebar_collapsed_peek_click",
     ];
     let failures = secant_differences(sidebar_edge_scripts(), &names);
     assert!(failures.is_empty(), "{failures}");

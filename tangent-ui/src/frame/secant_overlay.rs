@@ -3355,6 +3355,105 @@ mod tests {
     }
 
     thread_local! {
+        static PEEK_CLAIMS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
+
+    extern "C" fn peek_claims_host(_: *mut c_void, json: *const std::ffi::c_char) {
+        let json = unsafe { std::ffi::CStr::from_ptr(json) }.to_string_lossy().into_owned();
+        PEEK_CLAIMS.with(|seen| seen.borrow_mut().push(json));
+    }
+
+    #[test]
+    fn the_peek_claim_covers_the_panel_and_blocks_the_page_under_it() {
+        let state = Rc::new(RefCell::new(WindowState::new(400.0, 300.0, std::ptr::null_mut(), Some(peek_claims_host), None)));
+        let bridge = super::super::HostBridge::for_window(state.clone());
+        let mut root = OverlayRoot::with_tree(|| {
+            stack().fill_width().fill_height().child(el().key(probe_keys::SIDEBAR).left(0.0).top(0.0).size(240.0, 300.0))
+        });
+        let cell = Rc::new(RefCell::new(super::super::surfaces::SurfacesUi::default()));
+        root.take_over_claims(cell, bridge);
+        let mut paint = OverlayPaint::default();
+        paint.sidebar_extras.overlay_frame = Some(Theme::default_dark().frame_paint());
+        PEEK_CLAIMS.with(|seen| seen.borrow_mut().clear());
+        root.layout(paint, 400.0, 300.0, host_now());
+        let events = PEEK_CLAIMS.with(|seen| seen.borrow().clone());
+        let event = events.iter().find(|event| event.contains("input_claims")).unwrap_or_else(|| panic!("no input claims event: {events:?}"));
+        let parsed: serde_json::Value = serde_json::from_str(event).unwrap();
+        let zones: Vec<[f32; 4]> = parsed["zones"].as_array().unwrap().iter()
+            .map(|zone| ["x", "y", "w", "h"].map(|key| zone[key].as_f64().unwrap() as f32))
+            .collect();
+        assert_eq!(zones, vec![[0.0, 0.0, 240.0, 300.0]], "the peek panel is an input claim: {event}");
+        let inside = |x: f32, y: f32| zones.iter().any(|[zx, zy, zw, zh]| x >= *zx && x < zx + zw && y >= *zy && y < zy + zh);
+        assert!(inside(120.0, 150.0), "a press on a row inside the panel is claimed by the overlay, not the page");
+        assert!(!inside(300.0, 150.0), "the page right of the panel is not obstructed");
+    }
+
+    #[test]
+    fn a_peek_then_retract_leaves_the_page_layout_and_rect_unchanged() {
+        let (mut frame, state) = super::super::test_frame::mount(|state| {
+            state.sidebar_width = crate::ui_types::px(263.0);
+            state.sidebar_collapsed = true;
+        });
+        let (closed_rect, closed_layout) = {
+            let state = state.borrow();
+            (state.page_rect(), state.page_layout())
+        };
+        frame.set_sidebar_peek(true);
+        {
+            let state = state.borrow();
+            assert_eq!(state.page_rect(), closed_rect, "peek never moves the page");
+            assert_eq!(state.page_layout(), closed_layout, "peek never reflows the page");
+        }
+        super::super::anim::set_reduce_motion(true);
+        frame.set_sidebar_peek(false);
+        {
+            let state = state.borrow();
+            assert!(!state.sidebar_peek && !state.sidebar_peeking(), "the peek is closed");
+            assert_eq!(state.page_rect(), closed_rect, "retracting never moves the page");
+            assert_eq!(state.page_layout(), closed_layout, "retracting never reflows the page");
+            assert_eq!(state.effective_sidebar_width(), crate::ui_types::px(crate::state::COLLAPSED_SIDEBAR_EDGE));
+        }
+        super::super::anim::set_reduce_motion(false);
+    }
+
+    #[test]
+    fn a_split_view_peek_keeps_both_panes_and_its_bar_fixed() {
+        use crate::frame::test_frame::{mount, tab};
+        let (mut frame, state) = mount(|state| {
+            let mut first = tab(1);
+            let mut second = tab(2);
+            first.split_group = 1;
+            second.split_group = 1;
+            state.active_tab_id = Some(first.key.clone());
+            state.tabs = vec![first, second];
+            state.page_panes = crate::devtools_dock::PaneFacts { split_ratio: Some(0.5), pane_count: 2, ..Default::default() };
+            state.sidebar_width = crate::ui_types::px(263.0);
+            state.sidebar_collapsed = true;
+            state.sidebar_url_bar = true;
+        });
+        let (rect, layout) = {
+            let state = state.borrow();
+            assert!(state.split_panes().is_some(), "the seed is a split");
+            assert!(state.has_top_bar(), "a split keeps a top bar even in sidebar-URL-bar mode");
+            (state.page_rect(), state.page_layout())
+        };
+        frame.set_sidebar_peek(true);
+        {
+            let state = state.borrow();
+            assert_eq!(state.page_rect(), rect, "a split peek never moves the panes");
+            assert_eq!(state.page_layout(), layout, "a split peek never changes the pane split");
+        }
+        super::super::anim::set_reduce_motion(true);
+        frame.set_sidebar_peek(false);
+        {
+            let state = state.borrow();
+            assert_eq!(state.page_rect(), rect);
+            assert_eq!(state.page_layout(), layout);
+        }
+        super::super::anim::set_reduce_motion(false);
+    }
+
+    thread_local! {
         static ZONES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     }
 
