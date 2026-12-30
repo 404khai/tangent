@@ -1287,12 +1287,6 @@ pub(crate) struct SidebarExtras {
     pub window_fullscreen: bool,
     /// True once the "Drag to add Favorites" empty-state card has been dismissed.
     pub favorites_hint_dismissed: bool,
-    /// The opaque frame material behind a peeked sidebar overlay, painted by
-    /// the overlay root in window coordinates so the panel reads as the frame
-    /// over the page.
-    pub overlay_frame: Option<crate::theme::FramePaint>,
-    /// The elevation behind the peeked sidebar's right edge.
-    pub overlay_shadow: Option<Vec<crate::ui_types::BoxShadow>>,
 }
 
 /// How the sheet of space columns stands: the facts the sheet places its
@@ -2964,7 +2958,7 @@ fn strip(cx: &mut Cx, model: &SidebarModel, host: &Rc<Host>, draft: Option<&supe
             .key(probe_keys::TOGGLE_BUTTON)
     };
 
-    let quiet = SidebarExtras { media: None, update: None, split: extras.split, rename: None, sheet: None, scroll_visit: 0, assistive_navigation: extras.assistive_navigation, hairline: extras.hairline, effective_width: None, saved_collapsed: extras.saved_collapsed, sealed: extras.sealed, page_takes: Vec::new(), collapsed_today_splits: extras.collapsed_today_splits.clone(), today_split_names: extras.today_split_names.clone(), sidebar_bar: None, window_fullscreen: extras.window_fullscreen, favorites_hint_dismissed: extras.favorites_hint_dismissed, overlay_frame: None, overlay_shadow: None };
+    let quiet = SidebarExtras { media: None, update: None, split: extras.split, rename: None, sheet: None, scroll_visit: 0, assistive_navigation: extras.assistive_navigation, hairline: extras.hairline, effective_width: None, saved_collapsed: extras.saved_collapsed, sealed: extras.sealed, page_takes: Vec::new(), collapsed_today_splits: extras.collapsed_today_splits.clone(), today_split_names: extras.today_split_names.clone(), sidebar_bar: None, window_fullscreen: extras.window_fullscreen, favorites_hint_dismissed: extras.favorites_hint_dismissed };
     let catchers = std::cell::RefCell::new(Vec::new());
     let build = |cx: &mut Cx, column: &SheetColumn, live: bool| -> Option<El> {
         match column {
