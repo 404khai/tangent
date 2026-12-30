@@ -615,6 +615,8 @@ void ShowFullscreenTrafficLights(TangentGpuiHostView* host_view,
     [button setHidden:NO];
     [button setAlphaValue:1.0];
     [button setFrameOrigin:NSMakePoint(x, 0.0)];
+    [button setNeedsDisplay:YES];
+    [button display];
     x += 23.0;
   }
   container.hidden = NO;
