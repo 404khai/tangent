@@ -3206,6 +3206,49 @@ mod tests {
     }
 
     #[test]
+    fn a_resize_drag_while_peeking_changes_width_without_moving_the_page() {
+        use crate::frame::test_frame::mount;
+        use crate::ui_types::px;
+        let (mut frame, state) = mount(|state| {
+            state.sidebar_width = px(263.0);
+            state.sidebar_collapsed = true;
+            state.sidebar_peek = true;
+        });
+        let page = state.borrow().page_rect();
+        assert!(crate::frame::secant_sidebar_edge::EdgeModel::capture(&state.borrow()).handle, "the peek exposes the resize handle");
+        frame.begin_sidebar_resize(263.0);
+        frame.update_sidebar_resize(px(310.0));
+        frame.end_sidebar_resize();
+        assert_eq!(state.borrow().sidebar_width, px(310.0));
+        assert_eq!(state.borrow().sidebar_visual_width(), px(310.0));
+        assert_eq!(state.borrow().page_rect(), page, "a peek resize never moves the page");
+        assert!(state.borrow().sidebar_peeking(), "the peek stays open");
+    }
+
+    #[test]
+    fn dragging_an_open_sidebar_below_minimum_closes_it_with_a_haptic() {
+        use crate::frame::test_frame::{mount, take_events};
+        use crate::ui_types::px;
+        let (mut frame, state) = mount(|state| {
+            state.sidebar_width = px(200.0);
+            state.sidebar_collapsed = false;
+        });
+        take_events();
+        frame.begin_sidebar_resize(200.0);
+        frame.update_sidebar_resize(px(120.0));
+        {
+            let state = state.borrow();
+            assert!(state.sidebar_collapsed, "past the minimum the sidebar closes");
+            assert!(!state.sidebar_resizing, "the drag ends with the close");
+            assert_eq!(state.sidebar_width, px(160.0), "it reopens at the minimum width");
+            assert_eq!(state.sidebar_visual_width(), px(crate::state::COLLAPSED_SIDEBAR_EDGE));
+        }
+        let events = take_events().join(" ");
+        assert!(events.contains("\"haptic\""), "closing past the minimum ticks: {events}");
+        assert!(events.contains("sidebar_resize_ended"), "the host is told the resize ended: {events}");
+    }
+
+    #[test]
     fn settings_surface_never_peeks_the_sidebar() {
         use crate::frame::test_frame::{mount, tab};
         use crate::ui_types::px;

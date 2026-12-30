@@ -170,7 +170,7 @@ impl BrowserFrame {
             if state.sidebar_resizing {
                 return;
             }
-            state.sidebar_grab = x - f32::from(state.effective_sidebar_width());
+            state.sidebar_grab = x - f32::from(state.sidebar_visual_width());
             state.sidebar_resizing = true;
         }
         // Tell the host: it lifts the content-bounds filter so drag moves that
@@ -179,6 +179,8 @@ impl BrowserFrame {
     }
 
     pub(super) fn update_sidebar_resize(&mut self, x: crate::ui_types::Pixels) {
+        const MIN_WIDTH: f32 = 160.0;
+        const MAX_WIDTH: f32 = 420.0;
         let x: f32 = x.into();
         // Whole logical pixels, by rule: the island's left edge is
         // `sidebar_width + EDGE_PADDING` for the overlay's strip (painted at
@@ -186,16 +188,35 @@ impl BrowserFrame {
         // floors it). A fractional width from a sub-pixel mouse position would
         // put the strip up to a pixel RIGHT of the page's edge at rest; an
         // integer width makes the two one edge.
+        let mut closed = false;
         let changed = {
             let mut state = self.state.borrow_mut();
-            let width = px((x - state.sidebar_grab).round().clamp(160.0, 420.0));
-            if !state.sidebar_resizing || state.sidebar_width == width.into() {
+            if !state.sidebar_resizing {
                 false
             } else {
-                state.sidebar_width = width.into();
-                true
+                let desired = (x - state.sidebar_grab).round();
+                if !state.sidebar_collapsed && desired < MIN_WIDTH {
+                    state.sidebar_width = px(MIN_WIDTH);
+                    state.sidebar_collapsed = true;
+                    state.sidebar_resizing = false;
+                    closed = true;
+                    true
+                } else {
+                    let width = px(desired.clamp(MIN_WIDTH, MAX_WIDTH));
+                    if state.sidebar_width == width.into() {
+                        false
+                    } else {
+                        state.sidebar_width = width.into();
+                        true
+                    }
+                }
             }
         };
+        if closed {
+            let width = f32::from(self.state.borrow().sidebar_width);
+            self.emit(crate::host_event::HostEvent::Haptic { pattern: crate::host_event::HapticPattern::Alignment });
+            self.emit(crate::host_event::HostEvent::SidebarResizeEnded { width });
+        }
         if changed {
             // borrow_mut dropped above; the bounds callback re-enters the
             // host (relayout), which must not observe a live mutable borrow.
