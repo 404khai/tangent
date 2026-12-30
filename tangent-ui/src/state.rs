@@ -3154,7 +3154,7 @@ impl WindowState {
         if !self.sidebar_peek {
             return false;
         }
-        !(x >= 0.0 && (x as f32) < f32::from(self.sidebar_width) - 6.0)
+        !(x >= 0.0 && (x as f32) < f32::from(self.sidebar_width))
     }
 
     /// Whether the host's behind-window backdrop is its dark one. The host
@@ -4586,8 +4586,8 @@ mod space_draft_layout_tests {
         state.sidebar_peek = true;
         assert!(!state.sidebar_peek_retracts_on_exit(2.0), "the edge that opened it is inside");
         assert!(!state.sidebar_peek_retracts_on_exit(120.0), "crossing the panel keeps it open");
-        assert!(!state.sidebar_peek_retracts_on_exit(250.0), "the panel's safe lane keeps it open");
-        assert!(state.sidebar_peek_retracts_on_exit(260.0), "past the safe lane it retracts");
+        assert!(!state.sidebar_peek_retracts_on_exit(262.0), "the panel's right edge keeps it open for the resize handle");
+        assert!(state.sidebar_peek_retracts_on_exit(263.0), "leaving the panel retracts");
         assert!(state.sidebar_peek_retracts_on_exit(-1.0), "leaving the window retracts");
     }
 
