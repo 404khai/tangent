@@ -1294,9 +1294,6 @@ pub(crate) struct SidebarExtras {
     /// Active page's bar facts when Sidebar URL Bar mode is on (`None` in
     /// default Top Bar mode so top-bar ticks never rebuild the sidebar).
     pub sidebar_bar: Option<super::secant_top_bar::TopBarModel>,
-    /// True while the window is in macOS native fullscreen (traffic lights
-    /// live in AppKit's auto-hiding menu bar instead of the sidebar top-left).
-    pub window_fullscreen: bool,
     /// True once the "Drag to add Favorites" empty-state card has been dismissed.
     pub favorites_hint_dismissed: bool,
     /// True while the collapsed sidebar is being peeked over the fixed page.
@@ -2975,7 +2972,7 @@ fn strip(cx: &mut Cx, model: &SidebarModel, host: &Rc<Host>, draft: Option<&supe
             .key(probe_keys::TOGGLE_BUTTON)
     };
 
-    let quiet = SidebarExtras { media: None, update: None, split: extras.split, rename: None, sheet: None, scroll_visit: 0, assistive_navigation: extras.assistive_navigation, hairline: extras.hairline, effective_width: None, saved_collapsed: extras.saved_collapsed, sealed: extras.sealed, page_takes: Vec::new(), collapsed_today_splits: extras.collapsed_today_splits.clone(), today_split_names: extras.today_split_names.clone(), sidebar_bar: None, window_fullscreen: extras.window_fullscreen, favorites_hint_dismissed: extras.favorites_hint_dismissed, peek: false };
+    let quiet = SidebarExtras { media: None, update: None, split: extras.split, rename: None, sheet: None, scroll_visit: 0, assistive_navigation: extras.assistive_navigation, hairline: extras.hairline, effective_width: None, saved_collapsed: extras.saved_collapsed, sealed: extras.sealed, page_takes: Vec::new(), collapsed_today_splits: extras.collapsed_today_splits.clone(), today_split_names: extras.today_split_names.clone(), sidebar_bar: None, favorites_hint_dismissed: extras.favorites_hint_dismissed, peek: false };
     let catchers = std::cell::RefCell::new(Vec::new());
     let build = |cx: &mut Cx, column: &SheetColumn, live: bool| -> Option<El> {
         match column {
@@ -3043,7 +3040,7 @@ fn strip(cx: &mut Cx, model: &SidebarModel, host: &Rc<Host>, draft: Option<&supe
     // the card toolbar's centre line. In Sidebar URL Bar mode, compact Back,
     // Forward, and Reload/Stop controls sit at the right end of this same row.
     // Its bare space moves the window.
-    let lights_left = if extras.window_fullscreen { SIDEBAR_INSET } else { LIGHTS_ROOM };
+    let lights_left = LIGHTS_ROOM;
     let mut lights = row()
         .key("lights")
         .width(width)
@@ -3184,7 +3181,7 @@ fn strip(cx: &mut Cx, model: &SidebarModel, host: &Rc<Host>, draft: Option<&supe
 
 /// Where the first control after the traffic lights starts: the host's
 /// 16pt inset, the 60pt cluster and a 10pt gap.
-const LIGHTS_ROOM: f32 = 16.0 + 60.0 + 10.0;
+pub(super) const LIGHTS_ROOM: f32 = 16.0 + 60.0 + 10.0;
 
 /// The traffic-light row's height: the sidebar's content starts under it.
 const LIGHTS_HEIGHT: f32 = WINDOW_INSET + TOOLBAR_HEIGHT;

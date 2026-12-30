@@ -460,9 +460,11 @@ void WindowSetIslandFrameGpuiMac(
                                island, gfx::Rect(0, 0, width, height));
 }
 
-void SetTrafficLightsClipGpuiMac(uintptr_t handle, double clip_right_x) {
-  TangentGpuiHostView* host_view = HostViewFor(handle);
-  NSWindow* window = host_view.window;
+namespace {
+
+NSMutableDictionary<NSValue*, NSNumber*>* g_traffic_light_clips = nil;
+
+void ApplyTrafficLightsClip(NSWindow* window, double clip_right_x) {
   if (!window) {
     return;
   }
@@ -476,7 +478,13 @@ void SetTrafficLightsClipGpuiMac(uintptr_t handle, double clip_right_x) {
   NSArray<NSButton*>* buttons =
       @[ close_button, miniaturize_button, zoom_button ];
 
-  const bool fully_collapsed = clip_right_x <= 8.0;
+  // Native fullscreen parks AppKit's titlebar above the visible area. Keep the
+  // cluster exposed whenever the viewport has chrome to host it (any clip edge
+  // past 0); HTML5 fullscreen reports 0 and stays hidden.
+  const bool fullscreen =
+      (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
+  const bool fully_collapsed =
+      fullscreen ? clip_right_x <= 0.0 : clip_right_x <= 8.0;
   if (fully_collapsed) {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -494,7 +502,8 @@ void SetTrafficLightsClipGpuiMac(uintptr_t handle, double clip_right_x) {
   // on title updates or layout passes even while visible (no-op when aligned).
   PositionTrafficLights(window);
 
-  const CGFloat edge_x = static_cast<CGFloat>(clip_right_x);
+  const CGFloat edge_x =
+      fullscreen ? 10000.0 : static_cast<CGFloat>(clip_right_x);
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
   for (NSButton* button in buttons) {
@@ -531,6 +540,26 @@ void SetTrafficLightsClipGpuiMac(uintptr_t handle, double clip_right_x) {
     }
   }
   [CATransaction commit];
+}
+
+}  // namespace
+
+void SetTrafficLightsClipGpuiMac(uintptr_t handle, double clip_right_x) {
+  if (!g_traffic_light_clips) {
+    g_traffic_light_clips = [NSMutableDictionary dictionary];
+  }
+  g_traffic_light_clips[[NSValue valueWithPointer:handle]] = @(clip_right_x);
+  TangentGpuiHostView* host_view = HostViewFor(handle);
+  ApplyTrafficLightsClip(host_view.window, clip_right_x);
+}
+
+void RefreshTrafficLightsClipGpuiMac(uintptr_t handle) {
+  NSNumber* stored = g_traffic_light_clips[[NSValue valueWithPointer:handle]];
+  if (!stored) {
+    return;
+  }
+  TangentGpuiHostView* host_view = HostViewFor(handle);
+  ApplyTrafficLightsClip(host_view.window, stored.doubleValue);
 }
 
 void SetTrafficLightsHiddenGpuiMac(uintptr_t handle, bool hidden) {

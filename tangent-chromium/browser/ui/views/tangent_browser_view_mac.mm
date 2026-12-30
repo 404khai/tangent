@@ -1654,6 +1654,20 @@ void gpui_bridge_internal::PositionTrafficLights(NSWindow* window) {
         std::ceil(kTrafficLightsCenterY + NSHeight(close_button.frame) / 2);
     GrowFromTop(container.superview, needed);
     GrowFromTop(container, needed);
+  } else if ([container.superview
+                 isKindOfClass:NSClassFromString(
+                                   @"NSToolbarFullScreenContentView")]) {
+    // AppKit parks this titlebar above the fullscreen content. Pin it to the
+    // chrome's control axis so the native buttons stay visible without the
+    // reveal animation.
+    const CGFloat bar_height = NSHeight(container.frame);
+    const CGFloat target_top = kTrafficLightsCenterY - bar_height / 2;
+    NSView* bar = container.superview;
+    const CGFloat target_y =
+        bar.isFlipped ? target_top : NSHeight(bar.bounds) - target_top - bar_height;
+    if (std::abs(NSMinY(container.frame) - target_y) >= 0.25) {
+      [container setFrameOrigin:NSMakePoint(NSMinX(container.frame), target_y)];
+    }
   }
   const CGFloat center_y =
       fullscreen ? NSHeight(container.bounds) / 2 : kTrafficLightsCenterY;
@@ -1733,6 +1747,7 @@ void InstallTrafficLightPositioner(void* handle, NSWindow* ns_window) {
                     if (handle && g_api.window_set_window_fullscreen) {
                       g_api.window_set_window_fullscreen(handle, true);
                     }
+                    RefreshTrafficLightsClipGpuiMac(handle);
                     PositionTrafficLights(window);
                   } else if ([notification.name
                                  isEqualToString:
@@ -1743,6 +1758,7 @@ void InstallTrafficLightPositioner(void* handle, NSWindow* ns_window) {
                     if (handle && g_api.window_set_window_fullscreen) {
                       g_api.window_set_window_fullscreen(handle, false);
                     }
+                    RefreshTrafficLightsClipGpuiMac(handle);
                     PositionTrafficLights(window);
                   } else {
                     PositionTrafficLights(window);
