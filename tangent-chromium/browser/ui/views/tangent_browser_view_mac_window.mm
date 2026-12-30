@@ -56,6 +56,47 @@
 
 @end
 
+namespace {
+
+// Resets AppKit's auto-revealing full-screen titlebar the instant it changes
+// alpha, so the system strip never flashes over Tangent's own chrome.
+@interface TangentFullscreenTitlebarHider : NSObject
+@property(nonatomic, assign) BOOL adjusting;
+@end
+
+@implementation TangentFullscreenTitlebarHider
+
+- (void)observeValueForKeyPath:(NSString*)keyPath
+                      ofObject:(id)object
+                        change:(NSDictionary*)change
+                       context:(void*)context {
+  (void)keyPath;
+  (void)change;
+  (void)context;
+  if (self.adjusting || ![object isKindOfClass:[NSWindow class]]) {
+    return;
+  }
+  NSWindow* window = (NSWindow*)object;
+  self.adjusting = YES;
+  if (window.alphaValue != 0.0) {
+    [window setAlphaValue:0.0];
+  }
+  if (!window.ignoresMouseEvents) {
+    [window setIgnoresMouseEvents:YES];
+  }
+  self.adjusting = NO;
+}
+
+@end
+
+TangentFullscreenTitlebarHider* FullscreenTitlebarHider() {
+  static TangentFullscreenTitlebarHider* hider =
+      [[TangentFullscreenTitlebarHider alloc] init];
+  return hider;
+}
+
+}  // namespace
+
 namespace tangent {
 
 using gpui_bridge_internal::CallWindow;
@@ -485,6 +526,10 @@ void SuppressFullscreenTitlebar(NSWindow* titlebar_window) {
   [titlebar_window setIgnoresMouseEvents:YES];
   NSHashTable<NSWindow*>* windows = FullscreenTitlebarWindows();
   [windows addObject:titlebar_window];
+  [titlebar_window addObserver:FullscreenTitlebarHider()
+                    forKeyPath:@"alphaValue"
+                       options:NSKeyValueObservingOptionNew
+                       context:nil];
   if (!g_fullscreen_titlebar_timer) {
     g_fullscreen_titlebar_timer = [NSTimer
         timerWithTimeInterval:0.05
@@ -512,6 +557,8 @@ void ReleaseFullscreenTitlebar(NSWindow* titlebar_window) {
   }
   NSHashTable<NSWindow*>* windows = FullscreenTitlebarWindows();
   [windows removeObject:titlebar_window];
+  [titlebar_window removeObserver:FullscreenTitlebarHider()
+                       forKeyPath:@"alphaValue"];
   [titlebar_window setIgnoresMouseEvents:NO];
   if (!windows.count && g_fullscreen_titlebar_timer) {
     [g_fullscreen_titlebar_timer invalidate];
@@ -566,14 +613,15 @@ void ShowFullscreenTrafficLights(TangentGpuiHostView* host_view,
     }
     [button.layer setMask:nil];
     [button setHidden:NO];
+    [button setAlphaValue:1.0];
     [button setFrameOrigin:NSMakePoint(x, 0.0)];
     x += 23.0;
   }
   container.hidden = NO;
   const NSRect host_bounds = host_view.bounds;
   [container
-      setFrame:NSMakeRect(kFullscreenTrafficLightsLeft,
-                          NSHeight(host_bounds) - 33.0,
+      setFrame:NSMakeRect(kFullscreenTrafficLightsLeft - 13.0,
+                          NSHeight(host_bounds) - 42.0,
                           60.0, 14.0)];
   host_view.trafficLightsRectTopDown =
       NSMakeRect(kFullscreenTrafficLightsLeft, 19.0, 60.0, 14.0);
