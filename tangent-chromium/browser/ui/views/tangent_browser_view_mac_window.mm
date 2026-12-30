@@ -545,6 +545,33 @@ void SuppressFullscreenTitlebar(NSWindow* titlebar_window) {
                                [window setIgnoresMouseEvents:YES];
                              }
                            }
+                           for (NSWindow* window in
+                                [NSApplication sharedApplication].windows) {
+                             if (!(window.styleMask &
+                                   NSWindowStyleMaskFullScreen)) {
+                               continue;
+                             }
+                             for (NSWindowButton which in
+                                  @[ @(NSWindowCloseButton),
+                                     @(NSWindowMiniaturizeButton),
+                                     @(NSWindowZoomButton) ]) {
+                               NSButton* button = [window
+                                   standardWindowButton:which.integerValue];
+                               if (!button) {
+                                 continue;
+                               }
+                               if (button.alphaValue != 1.0) {
+                                 [button setAlphaValue:1.0];
+                               }
+                               if (button.isHidden) {
+                                 [button setHidden:NO];
+                               }
+                               if (button.alphaValue == 1.0) {
+                                 [button setNeedsDisplay:YES];
+                                 [button display];
+                               }
+                             }
+                           }
                          }];
     [[NSRunLoop mainRunLoop] addTimer:g_fullscreen_titlebar_timer
                               forMode:NSRunLoopCommonModes];
