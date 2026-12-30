@@ -519,6 +519,23 @@ void ReleaseFullscreenTitlebar(NSWindow* titlebar_window) {
   }
 }
 
+NSWindow* FullscreenTitlebarWindowForWindow(NSWindow* window) {
+  for (NSWindow* candidate in [NSApplication sharedApplication].windows) {
+    if (![candidate isKindOfClass:NSClassFromString(
+                                 @"NSToolbarFullScreenWindow")]) {
+      continue;
+    }
+    @try {
+      if ([candidate valueForKey:@"originalWindow"] == window) {
+        return candidate;
+      }
+    } @catch (NSException* exception) {
+      (void)exception;
+    }
+  }
+  return nil;
+}
+
 void ShowFullscreenTrafficLights(TangentGpuiHostView* host_view,
                                  NSWindow* window,
                                  NSArray<NSButton*>* buttons) {
@@ -529,6 +546,9 @@ void ShowFullscreenTrafficLights(TangentGpuiHostView* host_view,
   if (!container) {
     NSView* origin = buttons.firstObject.superview;
     NSWindow* origin_window = origin ? origin.window : nil;
+    if (!origin_window || origin_window == window) {
+      origin_window = FullscreenTitlebarWindowForWindow(window);
+    }
     if (origin_window && origin_window != window) {
       SuppressFullscreenTitlebar(origin_window);
     }
@@ -537,15 +557,17 @@ void ShowFullscreenTrafficLights(TangentGpuiHostView* host_view,
     host_view.fullscreenTrafficLightsOrigin = origin;
     host_view.fullscreenTrafficLights = container;
     [host_view addSubview:container];
-    CGFloat x = 0.0;
-    for (NSButton* button in buttons) {
+  }
+  CGFloat x = 0.0;
+  for (NSButton* button in buttons) {
+    if (button.superview != container) {
       [button removeFromSuperview];
-      [button.layer setMask:nil];
-      [button setHidden:NO];
-      [button setFrameOrigin:NSMakePoint(x, 0.0)];
       [container addSubview:button];
-      x += 23.0;
     }
+    [button.layer setMask:nil];
+    [button setHidden:NO];
+    [button setFrameOrigin:NSMakePoint(x, 0.0)];
+    x += 23.0;
   }
   container.hidden = NO;
   const NSRect host_bounds = host_view.bounds;
@@ -598,12 +620,6 @@ void ApplyTrafficLightsClip(uintptr_t handle,
       (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
   if (fullscreen) {
     // Never let AppKit's bar appear; the sidebar owns the controls instead.
-    for (NSButton* button in buttons) {
-      if (button.layer.mask) {
-        button.layer.mask = nil;
-      }
-      [button setHidden:YES];
-    }
     if (clip_right_x > 0.0) {
       ShowFullscreenTrafficLights(host_view, window, buttons);
     } else {
