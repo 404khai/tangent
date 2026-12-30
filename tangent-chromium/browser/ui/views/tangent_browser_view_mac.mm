@@ -1747,7 +1747,7 @@ void InstallTrafficLightPositioner(void* handle, NSWindow* ns_window) {
                     if (handle && g_api.window_set_window_fullscreen) {
                       g_api.window_set_window_fullscreen(handle, true);
                     }
-                    RefreshTrafficLightsClipGpuiMac(handle);
+                    RefreshTrafficLightsClipGpuiMac(reinterpret_cast<uintptr_t>(handle));
                     PositionTrafficLights(window);
                   } else if ([notification.name
                                  isEqualToString:
@@ -1758,7 +1758,7 @@ void InstallTrafficLightPositioner(void* handle, NSWindow* ns_window) {
                     if (handle && g_api.window_set_window_fullscreen) {
                       g_api.window_set_window_fullscreen(handle, false);
                     }
-                    RefreshTrafficLightsClipGpuiMac(handle);
+                    RefreshTrafficLightsClipGpuiMac(reinterpret_cast<uintptr_t>(handle));
                     PositionTrafficLights(window);
                   } else {
                     PositionTrafficLights(window);
