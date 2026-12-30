@@ -1631,11 +1631,6 @@ void gpui_bridge_internal::PositionTrafficLights(NSWindow* window) {
   if (positioning || !window) {
     return;
   }
-  // Native full screen parks the titlebar above the viewport; the traffic
-  // lights are reparented into the sidebar chrome there instead.
-  if (window.styleMask & NSWindowStyleMaskFullScreen) {
-    return;
-  }
   NSButton* close_button = [window standardWindowButton:NSWindowCloseButton];
   NSButton* miniaturize_button =
       [window standardWindowButton:NSWindowMiniaturizeButton];
