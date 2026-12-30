@@ -548,13 +548,13 @@ void SetTrafficLightsClipGpuiMac(uintptr_t handle, double clip_right_x) {
   if (!g_traffic_light_clips) {
     g_traffic_light_clips = [NSMutableDictionary dictionary];
   }
-  g_traffic_light_clips[[NSValue valueWithPointer:handle]] = @(clip_right_x);
+  g_traffic_light_clips[[NSValue valueWithPointer:reinterpret_cast<void*>(handle)]] = @(clip_right_x);
   TangentGpuiHostView* host_view = HostViewFor(handle);
   ApplyTrafficLightsClip(host_view.window, clip_right_x);
 }
 
 void RefreshTrafficLightsClipGpuiMac(uintptr_t handle) {
-  NSNumber* stored = g_traffic_light_clips[[NSValue valueWithPointer:handle]];
+  NSNumber* stored = g_traffic_light_clips[[NSValue valueWithPointer:reinterpret_cast<void*>(handle)]];
   if (!stored) {
     return;
   }
