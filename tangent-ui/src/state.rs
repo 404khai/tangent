@@ -3094,7 +3094,9 @@ impl WindowState {
             return self.sidebar_width;
         }
         if let Some(width) = self.sidebar_transition_width {
-            return px(f32::from(width).max(0.0).floor());
+            if !self.sidebar_peek_transition {
+                return px(f32::from(width).max(0.0).floor());
+            }
         }
         // The Library panel is at least [`LIBRARY_MIN_WIDTH`] wide but never
         // narrower than the sidebar it replaces. The native page uses whole
@@ -3116,7 +3118,7 @@ impl WindowState {
     /// resolution alone. Split out so the library's closing ease knows the
     /// width it must land on before the drain removes it.
     fn base_sidebar_width(&self) -> Pixels {
-        if self.sidebar_collapsed && !self.sidebar_peek {
+        if self.sidebar_collapsed {
             // Matches the frame gutter ([`EDGE_PADDING`]).
             px(COLLAPSED_SIDEBAR_EDGE)
         } else {
@@ -4524,49 +4526,42 @@ mod space_draft_layout_tests {
     use super::*;
 
     #[test]
-    fn a_collapsed_peek_insets_the_page_like_the_open_sidebar() {
+    fn a_collapsed_peek_overlaps_the_page_without_moving_it() {
         let mut state = WindowState::new(1280.0, 800.0, std::ptr::null_mut(), None, None);
         state.sidebar_width = px(263.0);
         state.sidebar_collapsed = true;
-        let closed = state.page_rect();
+        let before = state.page_rect();
         assert_eq!(state.effective_sidebar_width(), px(COLLAPSED_SIDEBAR_EDGE));
         state.sidebar_peek = true;
-        assert_eq!(state.page_rect(), (263, 44, 1009, 748));
-        assert_eq!(state.effective_sidebar_width(), px(263.0));
+        assert_eq!(state.page_rect(), before);
+        assert_eq!(state.effective_sidebar_width(), px(COLLAPSED_SIDEBAR_EDGE));
         assert_eq!(state.sidebar_visual_width(), px(263.0));
         assert!(state.sidebar_peeking());
         state.sidebar_peek = false;
-        assert_eq!(state.page_rect(), closed);
-        assert_eq!(state.effective_sidebar_width(), px(COLLAPSED_SIDEBAR_EDGE));
         state.sidebar_collapsed = false;
         assert_eq!(state.effective_sidebar_width(), px(263.0));
     }
 
     #[test]
-    fn a_peek_slide_insets_the_page_and_a_width_change_tracks_it() {
+    fn a_peek_slide_and_resize_keep_the_page_and_both_bar_layouts_fixed() {
         for sidebar_url_bar in [false, true] {
             let mut state = WindowState::new(1280.0, 800.0, std::ptr::null_mut(), None, None);
             state.sidebar_width = px(263.0);
             state.sidebar_url_bar = sidebar_url_bar;
             state.sidebar_collapsed = true;
             let closed = state.page_rect();
-            let y = if sidebar_url_bar { EDGE_PADDING as i32 } else { (EDGE_PADDING + TOP_BAR_HEIGHT) as i32 };
-            let h = 800 - y - EDGE_PADDING as i32;
+            assert_eq!(closed.1, if sidebar_url_bar { EDGE_PADDING as i32 } else { (EDGE_PADDING + TOP_BAR_HEIGHT) as i32 });
             state.sidebar_peek = true;
             state.sidebar_peek_transition = true;
             state.sidebar_transition_width = Some(px(130.0));
-            assert_eq!(state.effective_sidebar_width(), px(130.0));
-            assert_eq!(state.sidebar_visual_width(), px(130.0));
-            assert_eq!(state.page_rect(), (130, y, 1142, h));
-            state.sidebar_transition_width = None;
-            assert_eq!(state.effective_sidebar_width(), px(263.0));
-            assert_eq!(state.page_rect(), (263, y, 1009, h));
-            state.sidebar_width = px(320.0);
-            assert_eq!(state.effective_sidebar_width(), px(320.0));
-            assert_eq!(state.page_rect(), (320, y, 952, h));
-            state.sidebar_peek = false;
-            assert_eq!(state.page_rect(), closed);
             assert_eq!(state.effective_sidebar_width(), px(COLLAPSED_SIDEBAR_EDGE));
+            assert_eq!(state.sidebar_visual_width(), px(130.0));
+            assert_eq!(state.page_rect(), closed);
+            state.sidebar_width = px(320.0);
+            assert_eq!(state.page_rect(), closed, "a width change while peeked never moves the page");
+            state.sidebar_transition_width = Some(px(320.0));
+            assert_eq!(state.sidebar_visual_width(), px(320.0));
+            assert_eq!(state.page_rect(), closed);
         }
     }
 

@@ -17,6 +17,8 @@ mount
   focus Window
 step 0: hover the window's left edge (4, 400)
   haptic alignment (one or more)
+  claims 1
+  zone covers Button "Reload": zone [116.0, 0.0, 78.0, 42.0], control [106.0, 12.0, 28.0, 28.0]
   model - sidebar width 200 collapsed
   model + sidebar width 200 collapsed peek
   names + Navigation "Sidebar"
@@ -45,8 +47,10 @@ step 0: hover the window's left edge (4, 400)
   names + Tab "Home"
   names + Button "New Space"
 step 1: hover inside the peeked sidebar (120, 400)
+  zone covers Button "Reload": zone [116.0, 0.0, 78.0, 42.0], control [106.0, 12.0, 28.0, 28.0]
 step 2: hover near the peeked sidebar's edge (260, 400)
   haptic alignment (one or more)
+  claims 0
   model - sidebar width 200 collapsed peek
   model + sidebar width 200 collapsed
   names - Navigation "Sidebar"
@@ -77,6 +81,8 @@ step 2: hover near the peeked sidebar's edge (260, 400)
 step 3: hover off the edge strip (40, 400)
 step 4: hover the window's left edge (2, 400)
   haptic alignment (one or more)
+  claims 1
+  zone covers Button "Reload": zone [116.0, 0.0, 78.0, 42.0], control [106.0, 12.0, 28.0, 28.0]
   model - sidebar width 200 collapsed
   model + sidebar width 200 collapsed peek
   names + Navigation "Sidebar"
@@ -106,6 +112,7 @@ step 4: hover the window's left edge (2, 400)
   names + Button "New Space"
 step 5: pointer exits to the page
   took exit false
+  claims 0
   model - sidebar width 200 collapsed peek
   model + sidebar width 200 collapsed
   names - Navigation "Sidebar"

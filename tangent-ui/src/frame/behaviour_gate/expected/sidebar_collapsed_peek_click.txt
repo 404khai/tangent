@@ -17,6 +17,8 @@ mount
   focus Window
 step 0: hover the window's left edge (4, 400)
   haptic alignment (one or more)
+  claims 1
+  zone covers Button "Reload": zone [116.0, 0.0, 78.0, 42.0], control [106.0, 12.0, 28.0, 28.0]
   model - sidebar width 200 collapsed
   model + sidebar width 200 collapsed peek
   names + Navigation "Sidebar"
@@ -49,4 +51,5 @@ step 1: click Tab "Gamma"
   zones cleared
   event {"type":"tab_selected","target":{"profile_key":"Default","tab_id":"00000000-0000-0000-0000-000000000003"}}
   zones present
+  zone covers Button "Reload": zone [116.0, 0.0, 78.0, 42.0], control [106.0, 12.0, 28.0, 28.0]
   focus Tab "Gamma"
