@@ -2964,8 +2964,11 @@ fn strip(cx: &mut Cx, model: &SidebarModel, host: &Rc<Host>, draft: Option<&supe
     let toggle = {
         let host = host.clone();
         El::from(toolbar_button(cx, Glyph::Sidebar, "Hide sidebar").shortcut(&["⌘", "S"]).focus_stop(false).on_press(move |act| {
-            // Its press focuses the sidebar.
-            act.focus_key(secant_kit::chrome::SIDEBAR_NAV);
+            // A press focuses the sidebar, except when it is pinning an open
+            // peek: the focused nav's ring would outline the whole sidebar.
+            if !host.state.borrow().sidebar_peeking() {
+                act.focus_key(secant_kit::chrome::SIDEBAR_NAV);
+            }
             host.request(RootRequest::Command(Command::ToggleSidebar));
         }))
             .key(probe_keys::TOGGLE_BUTTON)

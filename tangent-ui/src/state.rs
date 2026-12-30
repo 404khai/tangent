@@ -3148,6 +3148,15 @@ impl WindowState {
         self.sidebar_collapsed && (self.sidebar_peek || self.sidebar_peek_transition)
     }
 
+    /// A pointer exit retracts the peek unless it is still inside the peeked
+    /// sidebar's lane; the edge trigger then owns the retraction.
+    pub fn sidebar_peek_retracts_on_exit(&self, x: f64) -> bool {
+        if !self.sidebar_peek {
+            return false;
+        }
+        !(x >= 0.0 && (x as f32) < f32::from(self.sidebar_width) - 6.0)
+    }
+
     /// Whether the host's behind-window backdrop is its dark one. The host
     /// follows the displayed space's stored theme, which an unsaved picker
     /// preview or draft has not reached; with no space it stays dark.
@@ -4567,6 +4576,19 @@ mod space_draft_layout_tests {
             assert_eq!(state.sidebar_visual_width(), px(320.0));
             assert_eq!(state.page_rect(), closed);
         }
+    }
+
+    #[test]
+    fn a_pointer_exit_inside_the_peeked_sidebar_keeps_it_open() {
+        let mut state = WindowState::new(1280.0, 800.0, std::ptr::null_mut(), None, None);
+        state.sidebar_width = px(263.0);
+        state.sidebar_collapsed = true;
+        state.sidebar_peek = true;
+        assert!(!state.sidebar_peek_retracts_on_exit(2.0), "the edge that opened it is inside");
+        assert!(!state.sidebar_peek_retracts_on_exit(120.0), "crossing the panel keeps it open");
+        assert!(!state.sidebar_peek_retracts_on_exit(250.0), "the panel's safe lane keeps it open");
+        assert!(state.sidebar_peek_retracts_on_exit(260.0), "past the safe lane it retracts");
+        assert!(state.sidebar_peek_retracts_on_exit(-1.0), "leaving the window retracts");
     }
 
     #[test]
