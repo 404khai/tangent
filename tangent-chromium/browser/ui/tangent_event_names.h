@@ -155,7 +155,7 @@ inline constexpr std::string_view kWebkitOriginRemembered = "webkit_origin_remem
 inline constexpr std::string_view kWindowDragZones = "window_drag_zones";
 inline constexpr std::string_view kZoomReset = "zoom_reset";
 
-inline constexpr std::array<std::string_view, 137> kAll = {
+inline constexpr std::array<std::string_view, 138> kAll = {
     kBrowserCommand,
     kBrowserSettingAction,
     kChromeFocusReleased,
