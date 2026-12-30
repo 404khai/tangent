@@ -717,6 +717,41 @@ void ReleaseFullscreenTitlebar(NSWindow* titlebar_window) {
   }
 }
 
+void HideTitlebarBackgrounds(NSView* view) {
+  for (NSView* subview in [view.subviews copy]) {
+    NSString* class_name = NSStringFromClass([subview class]);
+    if ([class_name isEqualToString:@"NSTitlebarBackgroundView"] ||
+        [class_name containsString:@"Decoration"] ||
+        [class_name containsString:@"VisualEffect"]) {
+      [subview setHidden:YES];
+    } else {
+      HideTitlebarBackgrounds(subview);
+    }
+  }
+}
+
+void RevealFullscreenTitlebar(NSWindow* titlebar_window,
+                              NSButton* close_button) {
+  if (!titlebar_window) {
+    return;
+  }
+  [titlebar_window setAlphaValue:1.0];
+  [titlebar_window setOpaque:NO];
+  [titlebar_window setBackgroundColor:[NSColor clearColor]];
+  NSView* content_view = titlebar_window.contentView;
+  HideTitlebarBackgrounds(content_view);
+  NSView* container = close_button.superview.superview;
+  if (container) {
+    NSView* bar = container.superview;
+    const CGFloat bar_height = NSHeight(container.frame);
+    const CGFloat target_top = 10.0;
+    const CGFloat target_y = bar.isFlipped
+        ? target_top
+        : NSHeight(bar.bounds) - target_top - bar_height;
+    [container setFrameOrigin:NSMakePoint(NSMinX(container.frame), target_y)];
+  }
+}
+
 void ShowFullscreenTrafficLights(TangentGpuiHostView* host_view,
                                  NSWindow* window) {
   if (!host_view || !window) {
@@ -777,31 +812,38 @@ void ApplyTrafficLightsClip(uintptr_t handle,
   const bool fullscreen =
       (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
   if (fullscreen) {
-    // Never let AppKit's bar appear; the sidebar owns the controls instead.
+    HideFullscreenTrafficLights(host_view);
+    NSView* container = close_button.superview.superview;
+    NSWindow* titlebar_window = container ? container.window : nil;
+    if (clip_right_x <= 0.0) {
+      for (NSButton* button in buttons) {
+        if (button.layer.mask) {
+          button.layer.mask = nil;
+        }
+        [button setHidden:YES];
+      }
+      return;
+    }
     for (NSButton* button in buttons) {
       if (button.layer.mask) {
         button.layer.mask = nil;
       }
-      [button setHidden:YES];
+      [button setHidden:NO];
+      [button setAlphaValue:1.0];
     }
-    if (clip_right_x > 0.0) {
-      ShowFullscreenTrafficLights(host_view, window);
-      NSView* container = close_button.superview.superview;
-      NSWindow* titlebar_window = container ? container.window : nil;
-      if (titlebar_window && titlebar_window != window) {
-        SuppressFullscreenTitlebar(titlebar_window);
+    PositionTrafficLights(window);
+    if (titlebar_window && titlebar_window != window) {
+      RevealFullscreenTitlebar(titlebar_window, close_button);
+      for (NSButton* button in buttons) {
+        [button setNeedsDisplay:YES];
+        [button display];
       }
-    } else {
-      HideFullscreenTrafficLights(host_view);
     }
     return;
   }
 
   HideFullscreenTrafficLights(host_view);
   NSView* container = close_button.superview.superview;
-  if (container && container.window && container.window != window) {
-    ReleaseFullscreenTitlebar(container.window);
-  }
 
   const bool fully_collapsed = clip_right_x <= 8.0;
   if (fully_collapsed) {
