@@ -62,6 +62,7 @@ API_AVAILABLE(macos(26.0))
 @interface TangentGpuiHostView : NSView
 @property(nonatomic, strong) NSPanel* welcomePanel;
 @property(nonatomic, strong) NSView* fullscreenTrafficLights;
+@property(nonatomic, weak) NSView* fullscreenTrafficLightsOrigin;
 @property(nonatomic, assign) void* tangentHandle;
 @property(nonatomic, assign) BOOL interceptEvents;
 // The native menu owns pointer tracking, including synthetic capture loss.

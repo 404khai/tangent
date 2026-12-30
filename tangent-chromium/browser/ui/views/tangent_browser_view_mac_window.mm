@@ -56,163 +56,6 @@
 
 @end
 
-namespace {
-
-constexpr CGFloat kFullscreenTrafficLightsLeft = 16.0;
-constexpr CGFloat kFullscreenTrafficLightsGap = 23.0;
-constexpr CGFloat kFullscreenTrafficLightsDiameter = 14.0;
-constexpr CGFloat kFullscreenTrafficLightsCenterY = 26.0;
-constexpr CGFloat kFullscreenTrafficLightsHeight = 40.0;
-constexpr CGFloat kFullscreenTrafficLightsWidth = 86.0;
-
-NSRect FullscreenTrafficLightCircle(NSInteger index) {
-  const CGFloat left = kFullscreenTrafficLightsLeft +
-                       index * kFullscreenTrafficLightsGap;
-  const CGFloat top = kFullscreenTrafficLightsCenterY -
-                      kFullscreenTrafficLightsDiameter / 2.0;
-  return NSMakeRect(left, top, kFullscreenTrafficLightsDiameter,
-                    kFullscreenTrafficLightsDiameter);
-}
-
-NSInteger FullscreenTrafficLightIndex(NSPoint local) {
-  for (NSInteger index = 0; index < 3; ++index) {
-    const NSRect circle = FullscreenTrafficLightCircle(index);
-    if (NSPointInRect(local, NSInsetRect(circle, -2.0, -2.0))) {
-      return index;
-    }
-  }
-  return -1;
-}
-
-}  // namespace
-
-// The full-screen window controls used in place of AppKit's auto-hiding
-// titlebar strip. They live in the GPUI host so they paint above the page at
-// the same sidebar inset as the standard window buttons.
-@interface TangentFullscreenTrafficLightsView : NSView
-@property(nonatomic, weak) NSWindow* targetWindow;
-@property(nonatomic, assign) NSInteger hoveredIndex;
-@end
-
-@implementation TangentFullscreenTrafficLightsView
-
-- (BOOL)isFlipped {
-  return YES;
-}
-
-- (BOOL)isOpaque {
-  return NO;
-}
-
-- (BOOL)acceptsFirstResponder {
-  return NO;
-}
-
-- (BOOL)acceptsFirstMouse:(NSEvent*)event {
-  return YES;
-}
-
-- (NSView*)hitTest:(NSPoint)point {
-  const NSPoint local = [self convertPoint:point fromView:self.superview];
-  return FullscreenTrafficLightIndex(local) >= 0 ? self : nil;
-}
-
-- (void)updateTrackingAreas {
-  [super updateTrackingAreas];
-  for (NSTrackingArea* area in self.trackingAreas) {
-    [self removeTrackingArea:area];
-  }
-  [self addTrackingArea:[[NSTrackingArea alloc]
-                           initWithRect:NSZeroRect
-                                options:NSTrackingMouseMoved |
-                                        NSTrackingMouseEnteredAndExited |
-                                        NSTrackingActiveInKeyWindow |
-                                        NSTrackingInVisibleRect
-                                  owner:self
-                               userInfo:nil]];
-}
-
-- (void)setHoveredIndex:(NSInteger)index {
-  if (_hoveredIndex == index) {
-    return;
-  }
-  _hoveredIndex = index;
-  [self setNeedsDisplay:YES];
-}
-
-- (void)mouseMoved:(NSEvent*)event {
-  const NSPoint local = [self convertPoint:event.locationInWindow fromView:nil];
-  [self setHoveredIndex:FullscreenTrafficLightIndex(local)];
-}
-
-- (void)mouseExited:(NSEvent*)event {
-  (void)event;
-  [self setHoveredIndex:-1];
-}
-
-- (void)mouseDown:(NSEvent*)event {
-  const NSPoint local = [self convertPoint:event.locationInWindow fromView:nil];
-  const NSInteger index = FullscreenTrafficLightIndex(local);
-  if (index < 0 || !self.targetWindow) {
-    return;
-  }
-  if (index == 0) {
-    [self.targetWindow performClose:nil];
-  } else if (index == 1) {
-    [self.targetWindow miniaturize:nil];
-  } else {
-    [self.targetWindow toggleFullScreen:nil];
-  }
-}
-
-- (void)drawRect:(NSRect)dirty {
-  (void)dirty;
-  NSColor* colors[3] = {
-      [NSColor colorWithSRGBRed:1.0 green:0.373 blue:0.341 alpha:1.0],
-      [NSColor colorWithSRGBRed:0.996 green:0.737 blue:0.180 alpha:1.0],
-      [NSColor colorWithSRGBRed:0.157 green:0.784 blue:0.251 alpha:1.0],
-  };
-  const BOOL active = self.window.isKeyWindow;
-  for (NSInteger index = 0; index < 3; ++index) {
-    const NSRect circle = FullscreenTrafficLightCircle(index);
-    NSColor* fill = active
-        ? colors[index]
-        : [NSColor colorWithSRGBRed:0.68 green:0.68 blue:0.69 alpha:1.0];
-    [fill setFill];
-    [[NSBezierPath bezierPathWithOvalInRect:circle] fill];
-    if (self.hoveredIndex == index && active) {
-      [[NSColor colorWithWhite:0.0 alpha:0.55] set];
-      const CGFloat cx = NSMidX(circle);
-      const CGFloat cy = NSMidY(circle);
-      if (index == 0) {
-        NSBezierPath* glyph = [NSBezierPath bezierPath];
-        glyph.lineWidth = 1.3;
-        [glyph moveToPoint:NSMakePoint(cx - 2.6, cy - 2.6)];
-        [glyph lineToPoint:NSMakePoint(cx + 2.6, cy + 2.6)];
-        [glyph moveToPoint:NSMakePoint(cx + 2.6, cy - 2.6)];
-        [glyph lineToPoint:NSMakePoint(cx - 2.6, cy + 2.6)];
-        [glyph stroke];
-      } else if (index == 1) {
-        NSBezierPath* glyph = [NSBezierPath bezierPath];
-        glyph.lineWidth = 1.3;
-        [glyph moveToPoint:NSMakePoint(cx - 3.0, cy)];
-        [glyph lineToPoint:NSMakePoint(cx + 3.0, cy)];
-        [glyph stroke];
-      } else {
-        NSBezierPath* glyph = [NSBezierPath bezierPath];
-        glyph.lineWidth = 1.3;
-        [glyph moveToPoint:NSMakePoint(cx, cy - 3.0)];
-        [glyph lineToPoint:NSMakePoint(cx, cy + 3.0)];
-        [glyph moveToPoint:NSMakePoint(cx - 3.0, cy)];
-        [glyph lineToPoint:NSMakePoint(cx + 3.0, cy)];
-        [glyph stroke];
-      }
-    }
-  }
-}
-
-@end
-
 namespace tangent {
 
 using gpui_bridge_internal::CallWindow;
@@ -621,6 +464,8 @@ namespace {
 
 NSMutableDictionary<NSValue*, NSNumber*>* g_traffic_light_clips = nil;
 
+constexpr CGFloat kFullscreenTrafficLightsLeft = 16.0;
+
 NSHashTable<NSWindow*>* FullscreenTitlebarWindows() {
   static NSHashTable<NSWindow*>* windows =
       [NSHashTable weakObjectsHashTable];
@@ -675,41 +520,59 @@ void ReleaseFullscreenTitlebar(NSWindow* titlebar_window) {
 }
 
 void ShowFullscreenTrafficLights(TangentGpuiHostView* host_view,
-                                 NSWindow* window) {
+                                 NSWindow* window,
+                                 NSArray<NSButton*>* buttons) {
   if (!host_view || !window) {
     return;
   }
-  TangentFullscreenTrafficLightsView* lights =
-      (TangentFullscreenTrafficLightsView*)host_view.fullscreenTrafficLights;
-  if (!lights) {
-    lights = [[TangentFullscreenTrafficLightsView alloc]
-        initWithFrame:NSZeroRect];
-    host_view.fullscreenTrafficLights = lights;
-    [host_view addSubview:lights];
+  NSView* container = host_view.fullscreenTrafficLights;
+  if (!container) {
+    NSView* origin = buttons.firstObject.superview;
+    NSWindow* origin_window = origin ? origin.window : nil;
+    if (origin_window && origin_window != window) {
+      SuppressFullscreenTitlebar(origin_window);
+    }
+    container = [[NSView alloc] initWithFrame:NSZeroRect];
+    container.autoresizingMask = NSViewMaxXMargin | NSViewMinYMargin;
+    host_view.fullscreenTrafficLightsOrigin = origin;
+    host_view.fullscreenTrafficLights = container;
+    [host_view addSubview:container];
+    CGFloat x = 0.0;
+    for (NSButton* button in buttons) {
+      [button removeFromSuperview];
+      [button.layer setMask:nil];
+      [button setHidden:NO];
+      [button setFrameOrigin:NSMakePoint(x, 0.0)];
+      [container addSubview:button];
+      x += 23.0;
+    }
   }
-  lights.targetWindow = window;
-  lights.hidden = NO;
+  container.hidden = NO;
   const NSRect host_bounds = host_view.bounds;
-  [lights
-      setFrame:NSMakeRect(0.0,
-                          NSHeight(host_bounds) - kFullscreenTrafficLightsHeight,
-                          kFullscreenTrafficLightsWidth,
-                          kFullscreenTrafficLightsHeight)];
-  [lights setAutoresizingMask:NSViewMaxXMargin | NSViewMinYMargin];
+  [container
+      setFrame:NSMakeRect(kFullscreenTrafficLightsLeft,
+                          NSHeight(host_bounds) - 33.0,
+                          60.0, 14.0)];
   host_view.trafficLightsRectTopDown =
-      NSMakeRect(0.0, 0.0, kFullscreenTrafficLightsWidth,
-                 kFullscreenTrafficLightsHeight);
-  [lights setNeedsDisplay:YES];
+      NSMakeRect(kFullscreenTrafficLightsLeft, 19.0, 60.0, 14.0);
 }
 
 void HideFullscreenTrafficLights(TangentGpuiHostView* host_view) {
   if (!host_view) {
     return;
   }
-  NSView* lights = host_view.fullscreenTrafficLights;
-  if (lights) {
-    [lights removeFromSuperview];
+  NSView* container = host_view.fullscreenTrafficLights;
+  if (container) {
+    NSView* origin = host_view.fullscreenTrafficLightsOrigin;
+    for (NSView* child in [container.subviews copy]) {
+      [child removeFromSuperview];
+      if (origin) {
+        [origin addSubview:child];
+      }
+    }
+    [container removeFromSuperview];
     host_view.fullscreenTrafficLights = nil;
+    host_view.fullscreenTrafficLightsOrigin = nil;
   }
   host_view.trafficLightsRectTopDown = NSZeroRect;
 }
@@ -742,12 +605,7 @@ void ApplyTrafficLightsClip(uintptr_t handle,
       [button setHidden:YES];
     }
     if (clip_right_x > 0.0) {
-      ShowFullscreenTrafficLights(host_view, window);
-      NSView* container = close_button.superview.superview;
-      NSWindow* titlebar_window = container ? container.window : nil;
-      if (titlebar_window && titlebar_window != window) {
-        SuppressFullscreenTitlebar(titlebar_window);
-      }
+      ShowFullscreenTrafficLights(host_view, window, buttons);
     } else {
       HideFullscreenTrafficLights(host_view);
     }
