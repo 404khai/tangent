@@ -69,7 +69,7 @@ fn peek_window_fill(
         .pass_through()
 }
 
-/// The peeked sidebar's opaque outer box, clipped to `width` over the page.
+/// The peeked sidebar's outer box, clipped to `width` over the page.
 fn peek_panel(width: f32, window_width: f32, window_height: f32, frame: &crate::theme::FramePaint) -> El {
     stack()
         .key(PEEK_PANEL)
@@ -290,32 +290,10 @@ pub(crate) fn backdrop_under_color(theme: &Theme) -> [f32; 3] {
     [r * a + host * (1.0 - a), g * a + host * (1.0 - a), b * a + host * (1.0 - a)]
 }
 
-/// The sidebar's surface for a peek: the open sidebar's frame material
-/// composited opaque over the host backdrop band, so it reads the same over
-/// the page as it does beside it.
+/// The sidebar's surface for a peek: the same frame material the open
+/// sidebar shows, with its own translucency left untouched.
 fn peek_sidebar_frame(theme: &Theme) -> crate::theme::FramePaint {
-    let paint = theme.frame_paint();
-    let t = theme.backdrop_lightness.clamp(0.0, 1.0);
-    let host = 0.06 + (0.85 - 0.06) * t;
-    let stops = paint
-        .stops
-        .iter()
-        .map(|(at, color)| {
-            let (r, g, b) = crate::theme::hsl_to_rgb(color.h, color.s, color.l);
-            let a = color.a.clamp(0.0, 1.0);
-            let (h, s, l) = crate::theme::rgb_to_hsl(
-                r * a + host * (1.0 - a),
-                g * a + host * (1.0 - a),
-                b * a + host * (1.0 - a),
-            );
-            (*at, crate::ui_types::hsla(h, s, l, 1.0))
-        })
-        .collect();
-    crate::theme::FramePaint {
-        angle_deg: paint.angle_deg,
-        stops,
-        grain: paint.grain,
-    }
+    theme.frame_paint()
 }
 
 /// The kit theme for the frame's resolved theme: its representative frame
@@ -3281,8 +3259,8 @@ mod tests {
         s.sidebar_peek = true;
         let peeked = OverlayPaint::capture(&s, &theme, &facts);
         assert_eq!(peeked.sidebar, Some(SidebarModel::capture(&s)), "a peeked sidebar paints the open sidebar's surface");
-        assert_eq!(peeked.sidebar_extras.overlay_frame, Some(peek_sidebar_frame(&theme)), "the peek carries the sidebar material");
-        assert!(peeked.sidebar_extras.overlay_frame.as_ref().is_some_and(|frame| frame.stops.iter().all(|(_, color)| color.a >= 0.999)), "the peek surface is opaque over the page");
+        assert_eq!(peeked.sidebar_extras.overlay_frame, Some(theme.frame_paint()), "the peek carries the open sidebar's exact material");
+        assert_eq!(peek_sidebar_frame(&theme), theme.frame_paint(), "the peek does not force a different colour or opacity onto the sidebar");
         assert_eq!(peeked.sidebar_extras.overlay_shadow, Some(theme.peek_sidebar_shadow()), "the peek's right edge casts a shadow");
         assert!(peeked.sidebar_extras.sidebar_bar.is_none(), "a top-bar window does not also paint a sidebar URL bar");
         assert_eq!(peeked.sidebar_extras.effective_width, Some(s.sidebar_width.into()), "the peek shows the whole sidebar");

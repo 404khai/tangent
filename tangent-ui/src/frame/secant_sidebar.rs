@@ -1287,9 +1287,9 @@ pub(crate) struct SidebarExtras {
     pub window_fullscreen: bool,
     /// True once the "Drag to add Favorites" empty-state card has been dismissed.
     pub favorites_hint_dismissed: bool,
-    /// The opaque frame material behind a peeked sidebar overlay, painted by
-    /// the overlay root in window coordinates so the panel reads as the frame
-    /// over the page.
+    /// The frame material behind a peeked sidebar overlay, painted by the
+    /// overlay root in window coordinates so the panel reads as the open
+    /// sidebar's surface over the page.
     pub overlay_frame: Option<crate::theme::FramePaint>,
     /// The elevation behind the peeked sidebar's right edge.
     pub overlay_shadow: Option<Vec<crate::ui_types::BoxShadow>>,
