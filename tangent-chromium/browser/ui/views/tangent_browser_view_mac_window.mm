@@ -64,7 +64,6 @@ constexpr CGFloat kFullscreenTrafficLightsDiameter = 14.0;
 constexpr CGFloat kFullscreenTrafficLightsCenterY = 26.0;
 constexpr CGFloat kFullscreenTrafficLightsHeight = 40.0;
 constexpr CGFloat kFullscreenTrafficLightsWidth = 86.0;
-constexpr NSInteger kFullscreenTrafficLightsTag = 0x7A11;
 
 NSRect FullscreenTrafficLightCircle(NSInteger index) {
   const CGFloat left = kFullscreenTrafficLightsLeft +
@@ -675,25 +674,17 @@ void ReleaseFullscreenTitlebar(NSWindow* titlebar_window) {
   }
 }
 
-TangentFullscreenTrafficLightsView* FullscreenTrafficLights(
-    TangentGpuiHostView* host_view) {
-  return host_view
-      ? (TangentFullscreenTrafficLightsView*)[host_view
-            viewWithTag:kFullscreenTrafficLightsTag]
-      : nil;
-}
-
 void ShowFullscreenTrafficLights(TangentGpuiHostView* host_view,
                                  NSWindow* window) {
   if (!host_view || !window) {
     return;
   }
   TangentFullscreenTrafficLightsView* lights =
-      FullscreenTrafficLights(host_view);
+      (TangentFullscreenTrafficLightsView*)host_view.fullscreenTrafficLights;
   if (!lights) {
     lights = [[TangentFullscreenTrafficLightsView alloc]
         initWithFrame:NSZeroRect];
-    lights.tag = kFullscreenTrafficLightsTag;
+    host_view.fullscreenTrafficLights = lights;
     [host_view addSubview:lights];
   }
   lights.targetWindow = window;
@@ -715,9 +706,10 @@ void HideFullscreenTrafficLights(TangentGpuiHostView* host_view) {
   if (!host_view) {
     return;
   }
-  NSView* lights = [host_view viewWithTag:kFullscreenTrafficLightsTag];
+  NSView* lights = host_view.fullscreenTrafficLights;
   if (lights) {
     [lights removeFromSuperview];
+    host_view.fullscreenTrafficLights = nil;
   }
   host_view.trafficLightsRectTopDown = NSZeroRect;
 }

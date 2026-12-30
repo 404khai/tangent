@@ -61,6 +61,7 @@ API_AVAILABLE(macos(26.0))
 // overlay, so the view captures mouse events itself and forwards them raw.
 @interface TangentGpuiHostView : NSView
 @property(nonatomic, strong) NSPanel* welcomePanel;
+@property(nonatomic, strong) NSView* fullscreenTrafficLights;
 @property(nonatomic, assign) void* tangentHandle;
 @property(nonatomic, assign) BOOL interceptEvents;
 // The native menu owns pointer tracking, including synthetic capture loss.

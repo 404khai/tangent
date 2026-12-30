@@ -301,6 +301,7 @@ bool ApplyBackdropLuminanceClamp(CALayer* root, float light_weight) {
 
 @implementation TangentGpuiHostView
 @synthesize welcomePanel = _welcomePanel;
+@synthesize fullscreenTrafficLights = _fullscreenTrafficLights;
 @synthesize tangentHandle = _tangentHandle;
 @synthesize interceptEvents = _interceptEvents;
 @synthesize trackingContextMenu = _trackingContextMenu;
