@@ -2130,6 +2130,9 @@ pub struct WindowState {
     pub split_drag: Option<crate::devtools_dock::SplitDrag>,
     /// Presentation only. Never changes page_rect(), hit testing or split membership.
     pub split_preview: i32,
+    /// The peek width last sent to the host's page cutout, 0 when not peeking.
+    /// Presentation only: the page rect and Blink viewport never change.
+    pub sidebar_peek_width: i32,
     /// A [`crate::frame::HostCall::ViewportGeometry`] for this window is
     /// queued; another report before it is delivered coalesces into it.
     pub viewport_geometry_queued: bool,
@@ -2312,6 +2315,7 @@ impl WindowState {
             divider_drag: None,
             split_drag: None,
             split_preview: 0,
+            sidebar_peek_width: 0,
             viewport_geometry_queued: false,
             delivered_layout: None,
             system_dark: true,

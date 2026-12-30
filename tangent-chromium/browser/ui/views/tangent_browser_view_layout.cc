@@ -533,7 +533,25 @@ void TangentBrowserViewLayout::ApplyPageClip() {
     clip.set_x(clip.x() + std::max(0, offset));
     clip.set_width(clip.width() - std::abs(offset));
   }
+  if (sidebar_peek_ > clip.x() && !clip.IsEmpty()) {
+    // Cut the page out under the peeked sidebar without moving or reflowing it:
+    // the outer box's own frame shows where the page was.
+    const int cut = std::min(sidebar_peek_ - clip.x(), clip.width());
+    clip.set_x(clip.x() + cut);
+    clip.set_width(clip.width() - cut);
+    anchor.reset();
+  }
   SetIslandClipGpuiMac(browser_view_->gpui_handle(), clip, page_radius_, anchor);
+}
+
+void TangentBrowserViewLayout::SetSidebarPeek(int width) {
+  width = std::max(0, width);
+  if (sidebar_peek_ == width) {
+    return;
+  }
+  sidebar_peek_ = width;
+  ApplyPageClip();
+  browser_view_->NoteCoreAnimationMutated();
 }
 
 std::optional<GpuiDevToolsDivider> TangentBrowserViewLayout::DividerAt(
