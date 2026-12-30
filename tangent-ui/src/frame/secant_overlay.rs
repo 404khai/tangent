@@ -567,19 +567,20 @@ impl PageSlot {
 /// while it scrolls. With no page this is an empty box, so every other
 /// surface keeps its place in the tree (and its focus) as a panel comes and
 /// goes.
-fn page_element(page: Option<PageBackdrop>) -> El {
+fn page_element(page: Option<PageBackdrop>, cover_left: f32) -> El {
     let Some(PageBackdrop { texture: frame, page: [x, y, width, height], buffer: [bx, by, bw, bh] }) = page else {
         return el().pass_through().decorative();
     };
+    let shift = (cover_left - x).clamp(0.0, width);
     stack()
         .key("captured-page")
-        .left(x)
+        .left(x + shift)
         .top(y)
-        .size(width, height)
+        .size(width - shift, height)
         .clip()
         .pass_through()
         .decorative()
-        .child(texture(&frame).left(bx - x).top(by - y).size(bw, bh).fit(Fit::Stretch).decorative())
+        .child(texture(&frame).left(bx - x - shift).top(by - y).size(bw, bh).fit(Fit::Stretch).decorative())
 }
 
 /// The host a remembered surface was built to act through. Its handlers
@@ -615,7 +616,8 @@ const DEV_VIEW: &str = "chrome-dev";
 /// Otherwise its nodes are last build's, kept as they are.
 pub(crate) fn element(cx: &mut Cx, overlay: &OverlayPaint) -> El {
     let page = cx.read::<PageUnderGlass>().0;
-    let mut root = stack().fill_width().fill_height().child(page_element(page));
+    let cover_left = if overlay.sidebar_extras.peek { overlay.sidebar_extras.effective_width.unwrap_or(0.0) } else { 0.0 };
+    let mut root = stack().fill_width().fill_height().child(page_element(page, cover_left));
     let host = cx.read::<SidebarHost>().0.clone();
     let preview = super::secant_page_drop::preview(cx, overlay);
     if let Some(host) = &host {
@@ -3060,7 +3062,7 @@ mod tests {
         let open = panel.clone();
         let mut root = OverlayRoot::with_ui(Ui::new(ThemeSpec { seed: Seed::new(0.26, 0.7, 265.0), appearance: Appearance::Dark }, move |cx| {
             let page = cx.read::<PageUnderGlass>().0;
-            let mut tree = stack().fill_width().fill_height().child(page_element(page));
+            let mut tree = stack().fill_width().fill_height().child(page_element(page, 0.0));
             if open.get() {
                 tree = tree.child(el().key(PALETTE_PANEL).left(50.0).top(50.0).size(100.0, 100.0));
             }
@@ -3102,7 +3104,7 @@ mod tests {
             let facts = PageFacts::of(&super::super::content_frame_tests::frame(rect));
             let page = PageBackdrop { texture: ExternalTexture::new(800, 600).opaque(), page: facts.page, buffer: facts.buffer };
             let mut ui = Ui::new(ThemeSpec { seed: Seed::new(0.26, 0.7, 265.0), appearance: Appearance::Dark }, move |_| {
-                stack().fill_width().fill_height().child(page_element(Some(page)))
+                stack().fill_width().fill_height().child(page_element(Some(page), 0.0))
             });
             host_frame(&mut ui, 1400.0, 900.0, 1.0);
             let expected = [rect.0 as f32, rect.1 as f32, rect.2 as f32, rect.3 as f32];
