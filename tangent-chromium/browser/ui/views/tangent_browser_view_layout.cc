@@ -551,6 +551,12 @@ void TangentBrowserViewLayout::SetSidebarPeek(int width) {
   }
   sidebar_peek_ = width;
   ApplyPageClip();
+  if (sidebar_peek_ > 0) {
+    SetTrafficLightsHiddenGpuiMac(browser_view_->gpui_handle(), true);
+  } else {
+    SetTrafficLightsClipGpuiMac(browser_view_->gpui_handle(),
+                                page_layout_.island.x());
+  }
   browser_view_->NoteCoreAnimationMutated();
 }
 
