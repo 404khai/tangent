@@ -551,12 +551,18 @@ void TangentBrowserViewLayout::SetSidebarPeek(int width) {
   }
   sidebar_peek_ = width;
   ApplyPageClip();
+  const gfx::Rect island = page_layout_.island;
+  gfx::Rect resize_zone;
   if (sidebar_peek_ > 0) {
-    SetTrafficLightsHiddenGpuiMac(browser_view_->gpui_handle(), true);
+    SetTrafficLightsClipGpuiMac(browser_view_->gpui_handle(), 10000.0);
+    resize_zone = gfx::Rect(sidebar_peek_ - 6, island.y(), 12, island.height());
   } else {
-    SetTrafficLightsClipGpuiMac(browser_view_->gpui_handle(),
-                                page_layout_.island.x());
+    SetTrafficLightsClipGpuiMac(browser_view_->gpui_handle(), island.x());
+    if (island.x() > 8) {
+      resize_zone = gfx::Rect(island.x() - 6, island.y(), 12, island.height());
+    }
   }
+  SetSidebarResizeZoneGpuiMac(browser_view_->gpui_handle(), resize_zone);
   browser_view_->NoteCoreAnimationMutated();
 }
 
