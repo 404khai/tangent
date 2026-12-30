@@ -551,12 +551,13 @@ void SuppressFullscreenTitlebar(NSWindow* titlebar_window) {
                                    NSWindowStyleMaskFullScreen)) {
                                continue;
                              }
-                             for (NSWindowButton which in
+                             for (NSNumber* which in
                                   @[ @(NSWindowCloseButton),
                                      @(NSWindowMiniaturizeButton),
                                      @(NSWindowZoomButton) ]) {
                                NSButton* button = [window
-                                   standardWindowButton:which.integerValue];
+                                   standardWindowButton:(NSWindowButton)
+                                       which.integerValue];
                                if (!button) {
                                  continue;
                                }
