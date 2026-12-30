@@ -52,7 +52,10 @@ impl EdgeModel {
             width: state.sidebar_visual_width().into(),
             real_width: state.sidebar_width.into(),
             handle: !state.sidebar_collapsed && state.sidebar_transition_width.is_none(),
-            collapsed: state.sidebar_collapsed && state.library.is_none() && state.sidebar_transition_width.is_none(),
+            collapsed: state.sidebar_collapsed
+                && state.library.is_none()
+                && state.sidebar_transition_width.is_none()
+                && state.tangent_settings_pane().is_none(),
             peek: state.sidebar_peek,
         }
     }

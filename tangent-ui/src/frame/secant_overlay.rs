@@ -3206,6 +3206,26 @@ mod tests {
     }
 
     #[test]
+    fn settings_surface_never_peeks_the_sidebar() {
+        use crate::frame::test_frame::{mount, tab};
+        use crate::ui_types::px;
+        let (mut frame, state) = mount(|state| {
+            let mut settings = tab(1);
+            settings.url = "tangent://settings".into();
+            state.active_tab_id = Some(settings.key.clone());
+            state.tabs = vec![settings];
+            state.sidebar_collapsed = true;
+            state.sidebar_width = px(263.0);
+        });
+        let edge = crate::frame::secant_sidebar_edge::EdgeModel::capture(&state.borrow());
+        assert!(!edge.collapsed, "settings withholds the edge trigger");
+        assert_eq!(edge.peek_wanted(2.0), None, "hovering the edge in settings asks for no peek");
+        frame.set_sidebar_peek(true);
+        let state = state.borrow();
+        assert!(!state.sidebar_peek && !state.sidebar_peeking(), "settings refuses to peek the sidebar");
+    }
+
+    #[test]
     fn a_peek_then_retract_leaves_the_page_layout_and_rect_unchanged() {
         let (mut frame, state) = super::super::test_frame::mount(|state| {
             state.sidebar_width = crate::ui_types::px(263.0);

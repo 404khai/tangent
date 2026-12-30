@@ -800,7 +800,10 @@ impl BrowserFrame {
     fn set_sidebar_peek(&mut self, peek: bool) {
         let transition = {
             let mut state = self.state.borrow_mut();
-            if state.sidebar_peek == peek || !state.sidebar_collapsed {
+            if state.sidebar_peek == peek
+                || !state.sidebar_collapsed
+                || (peek && state.tangent_settings_pane().is_some())
+            {
                 None
             } else {
                 let from = f32::from(state.sidebar_visual_width());
@@ -920,6 +923,13 @@ impl BrowserFrame {
         #[cfg(test)]
         if anim::frames_held() {
             return;
+        }
+        let peek_in_settings = {
+            let state = self.state.borrow();
+            state.sidebar_peek && state.tangent_settings_pane().is_some()
+        };
+        if peek_in_settings {
+            self.set_sidebar_peek(false);
         }
         self.advance_sidebar_width();
         self.advance_extension_side_panel();
