@@ -616,9 +616,13 @@ bool OpenPeekOrFallthrough(content::WebContents *source,
       has_transient_user_activation, /*from_context_menu=*/false,
       is_form_submission, declarative_target_blank,
       PeekTriggerDecision::kOpenPeek);
-  if (qualified && TangentWorkspaceService::GetInstance()->TryOpenPeekNow(
-                       std::move(qualified->intent))) {
-    return true;
+  if (qualified) {
+    if (TangentWorkspaceService::GetInstance()->TryOpenPeekNow(
+            std::move(qualified->intent))) {
+      return true;
+    }
+    LOG(WARNING) << "tangent-diag: peek trigger declined (coordinator busy); "
+                    "opening in the committed space instead";
   }
   // Non-trigger (or busy-declined) new-window navigation from a displayed
   // favourite. Letting Chromium proceed "normally" creates the tab inside the
@@ -627,8 +631,8 @@ bool OpenPeekOrFallthrough(content::WebContents *source,
   if (const std::optional<workspace::ViewportId> viewport =
           DisplayedFavoriteViewport(source)) {
     if (destination.is_valid()) {
-      VLOG(1) << "tangent-diag: favourites new-window fallthrough routed to "
-                 "committed space";
+      LOG(WARNING) << "tangent-diag: favourites new-window fallthrough routed "
+                      "to committed space";
       TangentWorkspaceService::GetInstance()->OpenFavoriteFallthroughTab(
           *viewport, destination,
           disposition != ui::mojom::WindowOpenDisposition::kNewBackgroundTab);
