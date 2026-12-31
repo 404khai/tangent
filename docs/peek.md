@@ -62,8 +62,9 @@ A navigation opens a Peek when all of this is true:
 
 - it starts in the main frame of a favorite that a regular window displays,
 - it is a link click with user activation, not a form or a context menu,
-- it targets the current tab, a Shift+click (which Chromium delivers as a new
-  window), or, with `target=_blank`, a new foreground tab,
+- it targets the current tab, a Shift+click (which Chromium delivers as a
+  new-window open through `OpenURLFromTab`, never through CanCreateWindow), or,
+  with `target=_blank`, a new foreground tab,
 - it leaves the favorite's site, or asks for a new tab.
 
 A redirect that leaves the site during such a navigation counts too. The

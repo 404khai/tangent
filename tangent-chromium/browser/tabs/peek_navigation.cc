@@ -17,6 +17,7 @@
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/navigation_throttle.h"
 #include "content/public/browser/navigation_throttle_registry.h"
+#include "content/public/browser/page_navigator.h"
 #include "content/public/browser/render_frame_host.h"
 #include <cmath>
 
@@ -592,34 +593,29 @@ DisplayedFavoriteViewport(content::WebContents *source) {
   return placement->viewport_id;
 }
 
-} // namespace
-
-bool MaybeOpenPeekForNewWindow(content::RenderFrameHost *opener,
-                               const GURL &destination,
-                               WindowOpenDisposition disposition,
-                               bool has_transient_user_activation,
-                               bool is_form_submission,
-                               bool was_initiated_by_link_click) {
-  // A pop-up window (window.open with features) is never a link click. Its
-  // opener needs the real contents Chromium creates: OpenPagePopup
-  // (windowless_open.h) puts them into the space this window shows.
-  if (disposition == ui::mojom::WindowOpenDisposition::kNewPopup) {
-    return false;
-  }
-  content::WebContents *source =
-      opener ? content::WebContents::FromRenderFrameHost(opener) : nullptr;
+// A link opening in its own window from a displayed favourite: the Peek when
+// the trigger qualifies, and otherwise a tab in the viewport's committed space
+// instead of Chromium's new window. `declarative_target_blank` tells a page's
+// own target=_blank link from a Shift+click, which asks for no such context.
+bool OpenPeekOrFallthrough(content::WebContents *source,
+                           const GURL &destination,
+                           WindowOpenDisposition disposition,
+                           bool primary_main_frame,
+                           bool declarative_target_blank,
+                           bool has_transient_user_activation,
+                           bool is_form_submission,
+                           bool was_initiated_by_link_click) {
   if (HandleNavigationFromPeek(
           source, destination, disposition, has_transient_user_activation,
           is_form_submission, was_initiated_by_link_click)) {
     return true;
   }
-  std::optional<QualifiedAnchor> qualified =
-      QualifyAnchor(source, destination, disposition,
-                    opener && opener->IsInPrimaryMainFrame(),
-                    /*renderer_initiated=*/true, was_initiated_by_link_click,
-                    has_transient_user_activation, /*from_context_menu=*/false,
-                    is_form_submission, /*declarative_target_blank=*/true,
-                    PeekTriggerDecision::kOpenPeek);
+  std::optional<QualifiedAnchor> qualified = QualifyAnchor(
+      source, destination, disposition, primary_main_frame,
+      /*renderer_initiated=*/true, was_initiated_by_link_click,
+      has_transient_user_activation, /*from_context_menu=*/false,
+      is_form_submission, declarative_target_blank,
+      PeekTriggerDecision::kOpenPeek);
   if (qualified && TangentWorkspaceService::GetInstance()->TryOpenPeekNow(
                        std::move(qualified->intent))) {
     return true;
@@ -640,6 +636,43 @@ bool MaybeOpenPeekForNewWindow(content::RenderFrameHost *opener,
     }
   }
   return false;
+}
+
+} // namespace
+
+bool MaybeOpenPeekForNewWindow(content::RenderFrameHost *opener,
+                               const GURL &destination,
+                               WindowOpenDisposition disposition,
+                               bool has_transient_user_activation,
+                               bool is_form_submission,
+                               bool was_initiated_by_link_click) {
+  // A pop-up window (window.open with features) is never a link click. Its
+  // opener needs the real contents Chromium creates: OpenPagePopup
+  // (windowless_open.h) puts them into the space this window shows.
+  if (disposition == ui::mojom::WindowOpenDisposition::kNewPopup) {
+    return false;
+  }
+  content::WebContents *source =
+      opener ? content::WebContents::FromRenderFrameHost(opener) : nullptr;
+  return OpenPeekOrFallthrough(
+      source, destination, disposition,
+      opener && opener->IsInPrimaryMainFrame(),
+      /*declarative_target_blank=*/true, has_transient_user_activation,
+      is_form_submission, was_initiated_by_link_click);
+}
+
+bool MaybeOpenPeekForShiftClick(content::WebContents *source,
+                                const content::OpenURLParams &params) {
+  if (params.disposition != ui::mojom::WindowOpenDisposition::kNewWindow ||
+      !TakeShiftClick(source)) {
+    return false;
+  }
+  VLOG(1) << "tangent-diag: shift-click new-window open from " << params.url
+          << " reaches the Peek gateway";
+  return OpenPeekOrFallthrough(
+      source, params.url, params.disposition, /*primary_main_frame=*/true,
+      /*declarative_target_blank=*/false, params.user_gesture,
+      /*is_form_submission=*/false, /*was_initiated_by_link_click=*/true);
 }
 
 } // namespace tangent
