@@ -48,10 +48,12 @@ PeekTriggerDecision ClassifyPeekTrigger(const PeekTriggerEvidence &evidence) {
   if (!row_site || !source_site || !destination_site) {
     return PeekTriggerDecision::kPreserveNormalNavigation;
   }
-  // A foreground hyperlink asking for a separate context already expresses
+  // A hyperlink asking for a separate context -- target=_blank, or a
+  // Shift+click, which Chromium delivers as a new window -- already expresses
   // the boundary. Keep even same-host links and redirect wrappers in Peek.
   // Only in-place navigation depends on the favorite's original site.
-  if (evidence.disposition == ui::mojom::WindowOpenDisposition::kNewForegroundTab) {
+  if (evidence.disposition == ui::mojom::WindowOpenDisposition::kNewForegroundTab ||
+      evidence.disposition == ui::mojom::WindowOpenDisposition::kNewWindow) {
     return PeekTriggerDecision::kOpenPeek;
   }
   if (*row_site != *source_site) {

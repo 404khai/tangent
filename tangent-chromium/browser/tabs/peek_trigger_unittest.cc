@@ -43,17 +43,16 @@ TEST(PeekTriggerTest, CrossSiteOpensAndSameSiteInstallsRedirectGuard) {
   EXPECT_EQ(ClassifyPeekTrigger(target_blank), PeekTriggerDecision::kOpenPeek);
 }
 
-// A Shift+click on a link arrives as a new-window disposition. It opens the
-// same Peek a plain click does off-site, and a same-site Shift+click keeps
-// its usual new-tab behaviour rather than previewing the favorite's own site.
+// A Shift+click on a link arrives as a new-window disposition. Like
+// target=_blank it asks for a separate context, so it opens a Peek whatever
+// the link's site.
 TEST(PeekTriggerTest, ShiftClickOpensThePeekLikeAPlainClick) {
   PeekTriggerEvidence shift_click = Eligible("https://other.example.net/path");
   shift_click.disposition = ui::mojom::WindowOpenDisposition::kNewWindow;
   EXPECT_EQ(ClassifyPeekTrigger(shift_click), PeekTriggerDecision::kOpenPeek);
 
   shift_click.destination_url = GURL("https://cdn.example.com/path");
-  EXPECT_EQ(ClassifyPeekTrigger(shift_click),
-            PeekTriggerDecision::kNavigateFavoriteWithRedirectGuard);
+  EXPECT_EQ(ClassifyPeekTrigger(shift_click), PeekTriggerDecision::kOpenPeek);
 
   // Every other eligibility rule still applies to a Shift+click.
   PeekTriggerEvidence from_a_tab = Eligible("https://other.example.net/path");

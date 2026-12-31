@@ -65,7 +65,7 @@ A navigation opens a Peek when all of this is true:
 - it targets the current tab, a Shift+click (which Chromium delivers as a
   new-window open through `OpenURLFromTab`, never through CanCreateWindow), or,
   with `target=_blank`, a new foreground tab,
-- it leaves the favorite's site, or asks for a new tab.
+- it leaves the favorite's site, or asks for a new tab or window.
 
 A redirect that leaves the site during such a navigation counts too. The
 navigation is stopped before it commits, so the favorite keeps its page.
