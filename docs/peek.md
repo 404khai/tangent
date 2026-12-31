@@ -62,7 +62,8 @@ A navigation opens a Peek when all of this is true:
 
 - it starts in the main frame of a favorite that a regular window displays,
 - it is a link click with user activation, not a form or a context menu,
-- it targets the current tab or, with `target=_blank`, a new foreground tab,
+- it targets the current tab, a Shift+click (which Chromium delivers as a new
+  window), or, with `target=_blank`, a new foreground tab,
 - it leaves the favorite's site, or asks for a new tab.
 
 A redirect that leaves the site during such a navigation counts too. The
@@ -70,9 +71,9 @@ navigation is stopped before it commits, so the favorite keeps its page.
 
 These do not open a Peek and keep their usual behaviour: links within the site;
 subframes; script, history and `window.location` navigations; `window.open`;
-forms; modified clicks; drags; commands; extensions; downloads; empty
-responses; and any scheme that is not `http` or `https`. A new tab that a
-favorite opens without qualifying goes to the space the window shows.
+forms; ⌘, Ctrl and Alt modified clicks; drags; commands; extensions; downloads;
+empty responses; and any scheme that is not `http` or `https`. A new tab that
+a favorite opens without qualifying goes to the space the window shows.
 
 ## Opening
 
