@@ -667,8 +667,8 @@ bool MaybeOpenPeekForShiftClick(content::WebContents *source,
       !TakeShiftClick(source)) {
     return false;
   }
-  VLOG(1) << "tangent-diag: shift-click new-window open from " << params.url
-          << " reaches the Peek gateway";
+  LOG(WARNING) << "tangent-diag: shift-click new-window open from " << params.url
+               << " reaches the Peek gateway";
   return OpenPeekOrFallthrough(
       source, params.url, params.disposition, /*primary_main_frame=*/true,
       /*declarative_target_blank=*/false, params.user_gesture,
